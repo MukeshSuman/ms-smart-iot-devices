@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background: #0b1220;
+}
+
+dialog {
+  margin: auto auto 0;
+}
+
+@media (min-width: 640px) {
+  dialog {
+    margin: auto;
+  }
+}
+
+.icon-spin {
+  animation: spin 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-spin {
+    animation: none;
+  }
+}

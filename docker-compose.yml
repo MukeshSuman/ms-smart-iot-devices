@@ -1,0 +1,29 @@
+services:
+  engine:
+    build: ./services/engine
+    restart: always
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DRIVER: ${DRIVER:-sim}
+      DATA_DIR: /app/data
+    ports:
+      - "${ENGINE_PORT:-8100}:8100"
+    volumes:
+      - ./data:/app/data
+
+  web:
+    build: ./apps/web
+    restart: always
+    environment:
+      ENGINE_URL: http://engine:8100
+      # Stays on the server side; the browser never sees it.
+      API_TOKEN: ${API_TOKEN:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    ports:
+      - "${WEB_PORT:-3100}:3100"
+    depends_on:
+      engine:
+        condition: service_healthy

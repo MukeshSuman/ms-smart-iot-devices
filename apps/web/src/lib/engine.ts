@@ -1,0 +1,48 @@
+import "server-only";
+import { hasSession } from "./session";
+import type { DeviceState, EngineEvent, History, HomeData } from "./types";
+
+const TIMEOUT_MS = 90_000; // searching the network for a new device is the slowest call
+
+/** Every engine call goes through here, so nothing is readable or switchable without login. */
+export async function engineFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  if (!(await hasSession())) {
+    return Response.json({ detail: "Login karo" }, { status: 401 });
+  }
+  const base = process.env.ENGINE_URL ?? "http://localhost:8100";
+  return fetch(`${base}/api/${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${process.env.API_TOKEN ?? ""}`,
+    },
+    cache: "no-store",
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+}
+
+async function load<T>(path: string): Promise<T | null> {
+  try {
+    const res = await engineFetch(path);
+    if (!res.ok) throw new Error(`Engine answered ${res.status}`);
+    return (await res.json()) as T;
+  } catch (error) {
+    console.error(`Could not load ${path}:`, error);
+    return null;
+  }
+}
+
+/** null means the engine could not be reached. */
+export async function loadHome(): Promise<HomeData | null> {
+  const [health, devices] = await Promise.all([
+    load<{ simulator: boolean }>("health"),
+    load<{ id: number }[]>("devices"),
+  ]);
+  if (!health || !devices) return null;
+  const states = await Promise.all(devices.map((d) => loadDevice(d.id)));
+  return { simulator: health.simulator, devices: states.filter((s) => s !== null) };
+}
+
+export const loadDevice = (id: number) => load<DeviceState>(`devices/${id}/state`);
+export const loadHistory = (id: number) => load<History>(`channels/${id}/history?days=7`);
+export const loadEvents = () => load<EngineEvent[]>("events?limit=100");

@@ -1,0 +1,49 @@
+.env
+.env.*
+!.env.example
+data/
+backups/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.DS_Store
+# written by `tinytuya wizard` / `scan`, contain local keys
+devices.json
+tinytuya.json
+tuya-raw.json
+snapshot.json
+
+# Private project notes (owner, places, device ids)
+CLAUDE.local.md
+
+# Databases, logs, certificates and keys, wherever they end up
+*.db
+*.db-*
+*.sqlite*
+*.log
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Build and test output
+venv/
+build/
+dist/
+out/
+coverage/
+.coverage
+htmlcov/
+
+# Local tools and overrides
+.claude/settings.local.json
+.vscode/
+.idea/
+docker-compose.override.yml

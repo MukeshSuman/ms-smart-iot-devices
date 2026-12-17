@@ -1,0 +1,62 @@
+# Changelog
+
+## 2026-12-17: Hardening against crashes, hangs and lost timers (part of M2)
+- **Timed ON, every socket type:** the end time is saved before the command is sent. If the engine dies before the
+  timer starts, the next start sets it. If the timer cannot be confirmed, the socket is switched OFF.
+- **Lost timer** (power cut): set again with the time that was left, or switched OFF if the end has passed.
+- **Hangs:** a device call is given up after 25 s. If a background loop is silent for 5 min, the engine exits and
+  Docker restarts it.
+- **Cycles:** steps can no longer run twice at once, and one broken cycle no longer stops the others.
+- **Tests:** 60 random runs with lost messages, engine kills and power cuts. On the real switch (L4): engine killed
+  during a 2 min ON, the switch turned itself OFF on time.
+- **Remaining gaps:** see `docs/device-aziot-4node-plus.md`.
+- **Backup:** `backups/2026-12-17-before-hardening/`
+
+## 2026-12-17: ON/OFF cycles (part of M3)
+- **What:** repeat ON and OFF periods per switch, with a preview, a repeat count and live status. See `docs/rules.md`.
+- **Why:** for example 1 hour ON, 10 min OFF, repeated.
+- **Backup:** `backups/2026-12-17-before-cycle/`
+
+## 2026-12-17: Prepared for a public repo
+- **What:** names, places and device identifiers removed from tracked files. Private notes moved to
+  `CLAUDE.local.md` and device ids to `.env`, both git-ignored.
+- **Backup:** `backups/2026-12-17-before-public/`
+
+## 2026-12-17: Board type, socket purpose, auto OFF in the device, offline-aware history
+- **What:** board type (extension, modular, old board); purpose per socket including "heavy load"; green/grey/amber
+  states; auto OFF per switch; time without contact is recorded as unknown instead of ON or OFF.
+- **Why:** the first device is an extension board, where the plugged-in load changes. The OFF timer runs inside the
+  switch, so it works when the router or this system fails.
+- **Limit:** for auto OFF after a wall-switch press, the engine must be running to start the timer.
+- **Database:** new columns are added automatically at startup. Backup: `backups/2026-12-17-before-automation/`.
+
+## 2026-12-17: New UI, add-device flow, naming, history, login, PWA
+- **What:** colourful mobile-first dashboard; Add device (Tuya cloud for keys + LAN scan for the address); device
+  and switch names; per-switch ON/OFF history (`state_changes` table); single-user login; installable PWA.
+- **Names and types:** nothing is guessed. Switches are "Switch 1..4" until named. The type chosen for a switch sets its
+  safety profile. Load 1 of the AZIOT is preselected as heater because it is the heavy-load channel.
+- **Keys:** keys of devices added in the dashboard are stored in `data/device-keys.json` (git-ignored, owner-only),
+  not in `.env`, because the engine has to write them.
+- **DPs:** detected per device when it is added, instead of a fixed mapping.
+- **Data:** the simulator now uses `data/iot-sim.db`. The old simulator database was moved to the backup.
+- **Backup:** `backups/2026-12-17-before-ui/`, `backups/2026-12-17-replaced-files/`
+
+## 2026-12-17: Real device setup
+- **What:** switch found on the LAN, Tuya cloud project linked to it (read permission only), new
+  `scripts/fetch_local_key.py`.
+- **Why:** the script replaces the tinytuya wizard, which prints keys and writes them to extra files.
+
+## 2026-12-17: M1 device control, M2 safety layer, Home and Logs screens
+- **What:** SQLite models and defaults, simulator and Tuya drivers, REST control, event log, safety
+  limits, failsafe countdowns, startup reconciliation, watchdog, `discover_dps.py`, Home and Logs pages.
+- **Why:** the M0 page was almost empty. M2 was built together with M1 so that the heater
+  button never exists without its safety limits.
+- **Added to the planned data model:** `channel_states` (last seen state, needed to detect wall-switch
+  presses and measure run time).
+- **Backup:** `backups/2026-12-17-m0/`
+- **Not done:** nothing has been tested on the real device; DPs and power-on behaviour are unconfirmed.
+
+## 2026-12-17: M0 scaffold
+- **What:** repo layout, `.gitignore`, `.env.example`, Docker Compose, FastAPI `/api/health`,
+  minimal Next.js app, README and docs.
+- **Why:** base for the milestones in `CLAUDE.md` section 11.
