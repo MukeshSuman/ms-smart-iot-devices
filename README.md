@@ -48,6 +48,21 @@ docker run --rm -v "$PWD/services/engine":/src:ro python:3.12-slim \
   sh -c 'cp -r /src /tmp/e && cd /tmp/e && pip install -q ".[dev]" && pytest -q && ruff check .'
 ```
 
+## Portainer se deploy (Git repository)
+
+Stacks > Add stack > Repository. Compose path `docker-compose.yml`, reference `refs/heads/main`.
+`.env` git mein nahi hota, isliye **Environment variables** mein ye khud bharo:
+
+| Naam | Value |
+|---|---|
+| `DRIVER` | `tuya` |
+| `API_TOKEN` | `openssl rand -hex 32` ka output |
+| `ADMIN_PASSWORD` | dashboard ka password |
+| `LAN_SUBNET` | ghar ka network, jaise `192.168.1.0/24` |
+| `DATA_PATH` | NAS ka pakka folder, jaise `/srv/iot/data`. Iske bina stack dobara banane par data kho sakta hai |
+
+Ek switch ko ek hi server chalaye: NAS wala chalu ho to doosre computer wala band karo.
+
 ## Update
 
 ```bash

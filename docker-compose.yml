@@ -2,16 +2,20 @@ services:
   engine:
     build: ./services/engine
     restart: always
-    env_file:
-      - path: .env
-        required: false
+    # Values come from .env next to this file, or from the stack's environment variables in Portainer.
     environment:
       DRIVER: ${DRIVER:-sim}
       DATA_DIR: /app/data
+      API_TOKEN: ${API_TOKEN:-}
+      MCP_TOKEN: ${MCP_TOKEN:-}
+      LAN_SUBNET: ${LAN_SUBNET:-}
+      HEAVY_LOAD_DEVICE_IDS: ${HEAVY_LOAD_DEVICE_IDS:-sim-2}
+      TUYA_DEVICE_ID: ${TUYA_DEVICE_ID:-}
+      TZ: ${TZ:-Asia/Kolkata}
     ports:
       - "${ENGINE_PORT:-8100}:8100"
     volumes:
-      - ./data:/app/data
+      - ${DATA_PATH:-./data}:/app/data
 
   web:
     build: ./apps/web

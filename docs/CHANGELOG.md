@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-17: Deploy from Portainer
+- **What:** settings reach the engine from the stack's environment variables, not only from an `.env` file.
+  `DATA_PATH` chooses the data folder. The engine gets 90 s to start before it counts as unhealthy.
+- **Why:** without an `.env` file the engine got no `API_TOKEN`, stopped at startup, and the whole stack failed.
+
 ## 2026-12-17: Hardening against crashes, hangs and lost timers (part of M2)
 - **Timed ON, every socket type:** the end time is saved before the command is sent. If the engine dies before the
   timer starts, the next start sets it. If the timer cannot be confirmed, the socket is switched OFF.
