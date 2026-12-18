@@ -12,7 +12,7 @@ cp .env.example .env      # sirf pehli baar; agar .env pehle se hai to skip
 docker compose up -d --build
 ```
 
-`.env` mein `DRIVER=tuya`, `API_TOKEN` (`openssl rand -hex 32`), `ADMIN_PASSWORD` aur `LAN_SUBNET` bharo.
+`.env` mein `APP_ENV`, `API_TOKEN` (`openssl rand -hex 32`), `ADMIN_PASSWORD` aur `LAN_SUBNET` bharo.
 
 - Isi computer par: http://localhost:3100
 - Phone par (same Wi-Fi): http://COMPUTER-KA-IP:3100
@@ -32,7 +32,18 @@ Access Secret save nahi hota. Local Key `data/device-keys.json` mein rehti hai (
 Router mein switch ka IP **reserve** kar do. IP badal jaye ya switch re-pair ho, to Add device dobara chalao aur
 "Connection update karo" dabao; naam aur history bani rahegi.
 
-## Simulator (bina device ke)
+## Local ya live
+
+`.env` mein `APP_ENV` batata hai ki ye kaun sa server hai:
+
+- `APP_ENV=live`: ghar chalane wala server (NAS). Hamesha asli switch, koi mode button nahi.
+- `APP_ENV=local`: apna computer (development). Har start par **simulator** se shuru hota hai, taaki asli switch
+  ko galti se na chhede. Dashboard ke upar ke button se asli switch par ja sakte ho; restart par phir simulator.
+  Jab NAS chal raha ho, local ko asli switch par mat le jao: do server ek switch par ladte hain.
+
+Simulator aur asli switch ka data alag files mein rehta hai (`data/iot-sim.db`, `data/iot.db`).
+
+## Simulator (bina device ke, alag port par)
 
 Asli system ke saath-saath alag port par chalta hai, login `admin` / `sim-test`:
 
@@ -55,7 +66,7 @@ Stacks > Add stack > Repository. Compose path `docker-compose.yml`, reference `r
 
 | Naam | Value |
 |---|---|
-| `DRIVER` | `tuya` |
+| `APP_ENV` | `live` |
 | `API_TOKEN` | `openssl rand -hex 32` ka output |
 | `ADMIN_PASSWORD` | dashboard ka password |
 | `LAN_SUBNET` | ghar ka network, jaise `192.168.1.0/24` |

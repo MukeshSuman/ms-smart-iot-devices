@@ -34,8 +34,10 @@ class ChannelOut(BaseModel):
     on: bool | None
     seconds_left: int
     rest_seconds: int
+    cool_seconds: int
     state_seconds: int | None
     rule: dict[str, Any] | None
+    schedule: dict[str, Any] | None
 
 
 class DeviceOut(BaseModel):
@@ -107,6 +109,7 @@ async def device_state(device_id: int, service: Service, request: Request) -> De
                 **c.model_dump(),
                 **service.channel_view(c),
                 rule=request.app.state.scheduler.view(c.id),
+                schedule=request.app.state.scheduler.view_schedule(c.id),
             )
             for c in channels
         ],

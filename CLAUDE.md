@@ -185,7 +185,7 @@ Each channel has a **safety profile**:
 | `normal` | none | No forced countdown | L4 |
 
 Hard limits (stored in DB per channel, enforced in the engine for **every** source: UI, API, MCP, rules):
-- `heater`: max continuous ON = **90 min** (configurable, but the engine rejects values above an absolute cap of 120 min). Minimum OFF between runs = 10 min.
+- `heater`: max continuous ON = **90 min** (configurable, but the engine rejects values above an absolute cap of 120 min). Minimum OFF between runs = 1 min (hard lock, owner's decision on 2026-12-18), then a 5 min "still hot" warning in the dashboard that does not block.
 - `keep_on`: max continuous OFF = **30 min** (absolute cap 60 min).
 - Any command that breaks a limit is rejected with a clear error (and logged). It is never silently "fixed".
 

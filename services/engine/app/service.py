@@ -28,6 +28,9 @@ VERIFY_ATTEMPTS = 3
 DRIVER_TIMEOUT_S = 25
 # Real devices refresh the countdown they report only every 30 s or so, so it can be too high.
 STALE = timedelta(seconds=90)
+# After a failed safety correction, wait this long before sending it again. Otherwise every
+# dashboard refresh (each few seconds) would hammer a device that keeps refusing.
+FIX_BACKOFF = timedelta(seconds=30)
 
 
 class NotFoundError(Exception):
@@ -58,6 +61,7 @@ class ControlService:
         self.on_manual_change: Callable[[int], None] = lambda channel_id: None
         self._locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._status: defaultdict[int, Status] = defaultdict(Status)
+        self._fix_after: dict[int, datetime] = {}  # channel id -> earliest next correction
 
     async def switch(self, channel_id: int, on: bool, minutes: int | None, source: str) -> None:
         channel, device = self._load(channel_id)
@@ -195,13 +199,17 @@ class ControlService:
         with Session(self.db) as db:
             state = db.get(ChannelState, channel.id)
         if state is None:
-            return {"on": None, "seconds_left": 0, "rest_seconds": 0, "state_seconds": None}
+            return {
+                "on": None, "seconds_left": 0, "rest_seconds": 0, "cool_seconds": 0,
+                "state_seconds": None,
+            }
         left = (state.countdown_until - self.now()).total_seconds() if state.countdown_until else 0
         age = self._age(state)
         return {
             "on": state.on,
             "seconds_left": max(0, round(left)),
-            "rest_seconds": policy.rest_left(channel, state.on, self._age(state)),
+            "rest_seconds": policy.rest_left(channel, state.on, age),
+            "cool_seconds": policy.cool_left(channel, state.on, age),
             "state_seconds": None if age is None else round(age),
         }
 
@@ -315,7 +323,10 @@ class ControlService:
             # Switched off by hand before its timer ended: the timer would switch it ON again.
             fix = fix or policy.SetCountdown(0)
         if fix is None:
+            self._fix_after.pop(channel.id, None)
             return
+        if self.now() < self._fix_after.get(channel.id, self.now()):
+            return  # the last attempt failed moments ago
         if isinstance(fix, policy.GoSafe):
             target, seconds, action = not state.on, 0, "forced_safe"
         else:
@@ -323,9 +334,11 @@ class ControlService:
         try:
             await self._apply(device, channel, target, seconds, "failsafe")
             self._log(channel.id, action, "failsafe", True, seconds=seconds)
+            self._fix_after.pop(channel.id, None)
         except DriverError as exc:
-            # Keep going: the other channels still need their checks. The next poll retries.
+            # Keep going: the other channels still need their checks. Retried after a pause.
             self._log(channel.id, action, "failsafe", False, error=str(exc))
+            self._fix_after[channel.id] = self.now() + FIX_BACKOFF
 
     async def _apply(
         self, device: Device, channel: Channel, on: bool, seconds: int, source: str

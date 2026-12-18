@@ -9,6 +9,7 @@ import { mountLabel } from "@/lib/appliances";
 import type { Channel, HomeData } from "@/lib/types";
 import { ChannelCard } from "./ChannelCard";
 import { DurationSheet } from "./DurationSheet";
+import { ModeSwitch } from "./ModeSwitch";
 import { Alert, PRIMARY } from "./ui";
 
 const REFRESH_MS = 5_000;
@@ -67,15 +68,18 @@ export function Dashboard({ initial }: { initial: HomeData | null }) {
     else void switchTo(channel, !channel.on);
   }
 
-  if (data && data.devices.length === 0) return <Empty />;
+  if (data && data.devices.length === 0) {
+    return (
+      <div className="space-y-6">
+        <ModeSwitch mode={data.mode} />
+        <Empty />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      {data?.simulator && (
-        <p className="rounded-xl bg-amber-400/15 px-4 py-3 text-sm text-amber-200">
-          <strong>SIMULATOR</strong>: yeh nakli device hai, asli switch par asar nahi hoga.
-        </p>
-      )}
+      {data && <ModeSwitch mode={data.mode} />}
       {!engineOnline && <Alert>Engine offline hai. Switch ke timer phir bhi chalte rahenge.</Alert>}
       {error && <Alert>{error}</Alert>}
 

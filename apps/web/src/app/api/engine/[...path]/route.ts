@@ -11,6 +11,9 @@ const ALLOWED = [
   /^POST discover$/,
   /^POST rules$/,
   /^POST rules\/\d+\/(enable|disable)$/,
+  /^POST mode$/,
+  /^POST schedules$/,
+  /^POST schedules\/\d+\/(enable|disable)$/,
 ];
 
 async function forward(request: Request, { params }: Context) {

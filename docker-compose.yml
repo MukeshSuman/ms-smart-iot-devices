@@ -4,6 +4,7 @@ services:
     restart: always
     # Values come from .env next to this file, or from the stack's environment variables in Portainer.
     environment:
+      APP_ENV: ${APP_ENV:-}
       DRIVER: ${DRIVER:-sim}
       DATA_DIR: /app/data
       API_TOKEN: ${API_TOKEN:-}

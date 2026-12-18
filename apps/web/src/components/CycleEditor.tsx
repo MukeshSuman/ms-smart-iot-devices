@@ -31,7 +31,10 @@ export function CycleEditor({ initial }: { initial: Channel }) {
 
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    const poll = setInterval(() => void refresh(), 5000);
+    // Only while the page is visible: a forgotten tab must not keep reading the switch.
+    const poll = setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 5000);
     return () => {
       clearInterval(tick);
       clearInterval(poll);
@@ -80,6 +83,11 @@ export function CycleEditor({ initial }: { initial: Channel }) {
         </p>
       </div>
 
+      {channel.schedule?.enabled && (
+        <p className="rounded-xl bg-amber-400/15 px-4 py-3 text-sm text-amber-100">
+          Is switch ka schedule chalu hai. Cycle shuru karne par schedule band ho jayega.
+        </p>
+      )}
       {rule && <Status rule={rule} age={now && loadedAt ? (now - loadedAt) / 1000 : 0} />}
       {error && <Alert>{error}</Alert>}
 

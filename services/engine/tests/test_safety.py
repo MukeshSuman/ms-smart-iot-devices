@@ -73,11 +73,50 @@ async def test_repeated_on_cannot_stretch_a_run(service, clock):
 async def test_heater_must_rest_between_runs(service, clock):
     await service.switch(HEATER, True, 30, "ui")
     await service.switch(HEATER, False, None, "ui")
-    clock.forward(9)
+    clock.forward(0.5)
     with pytest.raises(LimitError):
         await service.switch(HEATER, True, 30, "ui")
-    clock.forward(1)
+    clock.forward(0.5)
+    await service.switch(HEATER, True, 30, "ui")  # allowed after 1 min, while still warning
+
+
+async def test_cool_down_warns_for_five_minutes_without_blocking(service, sim, clock):
     await service.switch(HEATER, True, 30, "ui")
+    await service.switch(HEATER, False, None, "ui")
+    channel, _ = service._load(HEATER)
+    clock.forward(2)
+    view = service.channel_view(channel)
+    assert view["rest_seconds"] == 0 and 170 <= view["cool_seconds"] <= 180
+    clock.forward(3)
+    assert service.channel_view(channel)["cool_seconds"] == 0
+
+
+def test_old_ten_minute_rest_becomes_one_minute_once(tmp_path):
+    from sqlmodel import Session as DbSession
+
+    from app.db.models import Channel as ChannelRow
+    from app.db.models import Setting
+    from app.db.session import open_db
+
+    path = tmp_path / "old.db"
+    db = open_db(path)
+    with DbSession(db) as s:  # make it look like a database from before this version
+        s.delete(s.get(Setting, "migrated:heater_rest_1min"))
+        s.add(ChannelRow(id=9, device_id=1, index=1, name="H", appliance_type="heater",
+                         safety_profile="heater", min_off_minutes=10))
+        s.commit()
+    db.dispose()
+    db = open_db(path)  # first start of the new version
+    with DbSession(db) as s:
+        row = s.get(ChannelRow, 9)
+        assert row.min_off_minutes == 1
+        row.min_off_minutes = 10  # the owner chooses 10 again later
+        s.commit()
+    db.dispose()
+    db = open_db(path)
+    with DbSession(db) as s:
+        assert s.get(ChannelRow, 9).min_off_minutes == 10  # respected
+
 
 
 async def test_off_cancels_countdown(service, sim, clock):

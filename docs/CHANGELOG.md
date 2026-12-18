@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-18: Heater rest 1 min, then a 5 min warning
+- **What:** after a heater goes OFF, ON is locked for 1 min (was 10). For the next minutes, up to 5 min after OFF,
+  its card is red and says how long ago it went OFF, but ON works.
+- **Why:** 10 min blocked normal use; 5 min is enough for an appliance to cool down.
+- **Database:** heaters saved with the old 10 min default are changed to 1 min once, at startup. A value set
+  later is kept.
+
+## 2026-12-18: Daily schedule (time of day)
+- **What:** ON slots by time of day and day of week per switch, OFF outside them. The card has its own Schedule button next to Timer,
+  Cycle and Log, and the page lists the day as ON and OFF times. See `docs/rules.md`.
+- **Look:** the day bar shows the sky (night, sunrise, noon, sunset) with sun and moon icons, and each time has
+  a time-of-day icon.
+- **Safety:** each slot is ended by the timer inside the switch. Heater limits are checked when saving.
+- **Database:** new table `schedules`, created automatically. Backup: `backups/2026-12-18-before-schedule/`
+
+## 2026-12-18: Local and live environments
+- **What:** `APP_ENV=local|live`. Live always runs the real devices. Local starts with the simulator every time and
+  has a dashboard button to switch to the real devices until the next restart. `DRIVER` still works when
+  `APP_ENV` is not set (`tuya` means live).
+- **Why:** a development copy on the Mac was controlling the real switch at the same time as the NAS.
+- **Backup:** `backups/2026-12-18-before-modes/`
+
 ## 2026-12-18: Installed app kept asking for the password
 - **What:** the login cookie is now `SameSite=Lax` instead of `Strict`, and `Secure` when the page is opened over https.
 - **Why:** opening the installed app from the Android home screen could leave a strict cookie out.

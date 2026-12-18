@@ -224,3 +224,39 @@ async def test_chaos(clock, seed_number):
     assert not final[HEATER] and not final[MOBILE]
     with Session(db) as session:
         assert session.get(ChannelState, HEATER) is not None
+
+
+async def test_refused_safety_fix_is_not_hammered(db, clock):
+    """A device that refuses every command gets one attempt per 30 s, not one per refresh."""
+    from sqlmodel import select
+
+    from app.db.models import Event
+
+    class Refuses(SimDriver):
+        async def set_channel(self, device, channel, on):
+            raise DriverError("refused")
+
+        async def set_countdown(self, device, channel, seconds):
+            raise DriverError("refused")
+
+    sim = Refuses(clock)
+    service = ControlService(db, sim, clock)
+    await service.refresh(1)
+    sim.state()[HEATER] = True  # switched on at the wall: needs a countdown
+
+    def failures() -> int:
+        with Session(db) as session:
+            rows = session.exec(select(Event).where(Event.source == "failsafe")).all()
+        return len([e for e in rows if not e.ok])
+
+    clock.forward(0.1)
+    await service.refresh(1)
+    first = failures()
+    assert first > 0
+    for _ in range(4):  # dashboard refreshes every few seconds, for 24 s
+        clock.forward(0.1)
+        await service.refresh(1)
+    assert failures() == first
+    clock.forward(0.2)
+    await service.refresh(1)
+    assert failures() > first  # tried again after the pause

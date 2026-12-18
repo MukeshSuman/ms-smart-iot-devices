@@ -114,6 +114,22 @@ class Rule(SQLModel, table=True):
     created_at: datetime = Field(sa_type=UTCDateTime)
 
 
+class Schedule(SQLModel, table=True):
+    """Daily ON times of a channel. Outside its slots the channel is OFF. One per channel."""
+
+    __tablename__ = "schedules"
+    id: int | None = Field(default=None, primary_key=True)
+    channel_id: int = Field(foreign_key="channels.id", unique=True)
+    # {"slots": [{"start": "21:00", "end": "23:00", "days": [0, 1, 2, 3, 4, 5, 6]}]}
+    params: dict[str, Any] = Field(default_factory=dict, sa_type=JSON)
+    enabled: bool = False
+    # Start of the slot already acted on, or skipped because someone switched by hand.
+    # Kept in the database so a restart does not switch the same slot again.
+    handled_start: datetime | None = Field(default=None, sa_type=UTCDateTime)
+    error: str | None = None
+    created_at: datetime = Field(sa_type=UTCDateTime)
+
+
 class RuleRun(SQLModel, table=True):
     """Progress of a rule. Kept in the database so a restart continues where it was."""
 

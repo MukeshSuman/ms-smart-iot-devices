@@ -6,7 +6,7 @@ from sqlalchemy import Engine, inspect, text
 from sqlmodel import Session, SQLModel, create_engine, select
 
 from app.config import Settings
-from app.db.models import Channel, Device, Site
+from app.db.models import Channel, Device, SafetyProfile, Setting, Site
 from app.safety.policy import profile_for, validate_limits
 
 
@@ -23,7 +23,25 @@ def open_db(path: Path | None) -> Engine:
         engine = create_engine(f"sqlite:///{path}", connect_args={"check_same_thread": False})
     SQLModel.metadata.create_all(engine)
     _add_missing_columns(engine)
+    _shorter_heater_rest(engine)
     return engine
+
+
+def _shorter_heater_rest(engine: Engine) -> None:
+    """Heaters saved with the old 10 min rest get the new 1 min lock, once."""
+    marker = "migrated:heater_rest_1min"
+    with Session(engine) as db:
+        if db.get(Setting, marker):
+            return
+        heaters = db.exec(
+            select(Channel).where(
+                Channel.safety_profile == SafetyProfile.HEATER, Channel.min_off_minutes == 10
+            )
+        )
+        for channel in heaters:
+            channel.min_off_minutes = 1
+        db.add(Setting(key=marker, value="done"))
+        db.commit()
 
 
 def _add_missing_columns(engine: Engine) -> None:
@@ -40,7 +58,7 @@ def _add_missing_columns(engine: Engine) -> None:
                     )
 
 
-def seed(engine: Engine, settings: Settings) -> None:
+def seed(engine: Engine, settings: Settings, simulated: bool | None = None) -> None:
     """Create the sites, plus one device for the simulator. Real devices are added from the
     dashboard, so nothing is guessed about them here."""
     with Session(engine) as db:
@@ -50,7 +68,7 @@ def seed(engine: Engine, settings: Settings) -> None:
         db.add(home)
         db.flush()
         db.add(Site(slug="home-2", name="Home 2"))
-        if settings.driver == "sim":
+        if settings.driver == "sim" if simulated is None else simulated:
             device = Device(
                 site_id=home.id, name="Simulator", driver="sim", tuya_device_id="sim-1"
             )

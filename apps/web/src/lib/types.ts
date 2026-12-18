@@ -18,6 +18,21 @@ export type Cycle = {
   step_seconds_left: number;
 };
 
+export type Slot = { start: string; end: string; days: number[] };
+export type TimeWindow = { start: string; end: string };
+
+export type Schedule = {
+  id: number;
+  slots: Slot[];
+  enabled: boolean;
+  error: string | null;
+  /** The ON slot running now, if any. */
+  current: TimeWindow | null;
+  next: TimeWindow | null;
+  /** The current slot was acted on, or skipped because someone switched by hand. */
+  handled: boolean;
+};
+
 export type Channel = {
   id: number;
   index: number;
@@ -26,13 +41,17 @@ export type Channel = {
   safety_profile: Profile;
   max_on_minutes: number | null;
   max_off_minutes: number | null;
+  min_off_minutes: number | null;
   auto_off_minutes: number | null;
   enabled: boolean;
   on: boolean | null;
   seconds_left: number;
   rest_seconds: number;
+  /** Heater only: OFF so recently that it may still be hot. ON is allowed. */
+  cool_seconds: number;
   state_seconds: number | null;
   rule: Cycle | null;
+  schedule: Schedule | null;
 };
 
 export type DeviceState = {
@@ -45,7 +64,8 @@ export type DeviceState = {
   channels: Channel[];
 };
 
-export type HomeData = { simulator: boolean; devices: DeviceState[] };
+export type Mode = { environment: "local" | "live"; simulator: boolean; can_switch: boolean };
+export type HomeData = { mode: Mode; simulator: boolean; devices: DeviceState[] };
 
 export type FoundDevice = {
   tuya_id: string;

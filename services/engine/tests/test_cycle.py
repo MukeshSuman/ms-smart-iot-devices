@@ -106,8 +106,7 @@ async def test_heater_start_waits_for_rest_without_log_noise(scheduler, service,
     await service.switch(HEATER, True, 20, "ui")
     await service.switch(HEATER, False, None, "ui")
     await start(scheduler, HEATER, HOUR_10)
-    await run(scheduler, clock, 9)
-    assert not sim.state()[HEATER]
+    assert not sim.state()[HEATER]  # within the 1 minute lock
     await run(scheduler, clock, 2)
     assert sim.state()[HEATER]
     with Session(db) as session:
@@ -118,7 +117,6 @@ async def test_heater_start_waits_for_rest_without_log_noise(scheduler, service,
     ("channel", "steps"),
     [
         (HEATER, [{"on": 91}, {"off": 10}]),
-        (HEATER, [{"on": 60}, {"off": 9}]),
         (ROUTER, [{"on": 60}, {"off": 31}]),
         (MOBILE, [{"on": 60}, {"on": 10}]),
         (MOBILE, [{"on": 60}, {"off": 0}]),

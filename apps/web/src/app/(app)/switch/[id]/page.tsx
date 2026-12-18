@@ -89,7 +89,7 @@ export default async function SwitchPage({ params }: { params: Promise<{ id: str
                   {formatDay(s.start)}, {formatTime(s.start)} – {s.end ? formatTime(s.end) : "abhi tak"}
                 </span>
                 <span className="block text-sm text-slate-300">
-                  {s.source.startsWith("rule:") ? "Cycle se" : (SOURCES[s.source] ?? s.source)}
+                  {s.source.startsWith("rule:schedule") ? "Schedule se" : s.source.startsWith("rule:") ? "Cycle se" : (SOURCES[s.source] ?? s.source)}
                 </span>
               </span>
               <span className="shrink-0 font-semibold tabular-nums">{formatDuration(s.seconds)}</span>

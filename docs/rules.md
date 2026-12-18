@@ -17,7 +17,9 @@ Repeats ON and OFF periods on one switch. One cycle per switch; saving a new one
 - Steps go ON, OFF, ON, OFF; 1 to 10 pairs; 1 to 720 min each.
 - **Who switches:** every ON is ended by the timer inside the switch. The next ON needs the engine. If the engine
   dies, the switch goes OFF on time and stays OFF. For Router/UPS it is the other way round: the switch itself comes back ON.
-- **Limits:** heater at most 90 min ON and at least 10 min OFF (defaults); Router/UPS at most 30 min OFF.
+- **Limits:** heater at most 90 min ON and at least 1 min OFF (defaults); Router/UPS at most 30 min OFF.
+  For 5 min after a heater goes OFF the dashboard shows a red "may still be hot" warning, but ON is allowed after
+  the first minute.
 - **By hand:** a tap in the dashboard, or on the wall switch or Smart Life app, pauses the cycle until it is started again.
 - **After a power cut or restart:** the cycle continues where the clock says it should be.
 
@@ -26,3 +28,25 @@ API: `POST /api/rules`, `POST /api/rules/{id}/enable`, `POST /api/rules/{id}/dis
 ## Not built yet
 
 Active time window (for example 22:00 to 06:00), fixed daily times, and OFF every few hours.
+
+
+## Schedule (time of day)
+
+ON during chosen times of day, OFF the rest of the time. Example: ON 21:00 to 23:00 every day, OFF from
+23:00 until 21:00 the next day.
+
+```json
+{"slots": [{"start": "21:00", "end": "23:00", "days": [0, 1, 2, 3, 4, 5, 6]}]}
+```
+
+- Up to 12 slots. Days are the days a slot starts on, Monday = 0, in the site's time zone (IST).
+- An end at or before the start crosses midnight: `23:00` to `03:00` runs into the next morning.
+- At the start of a slot the engine switches ON with the **device timer set to the end of the slot**, so the switch
+  turns itself OFF even if the server is down. Slots that touch get one timer, so there is no OFF in between.
+  The timer counts whole minutes, so a slot started part-way through a minute ends up to a minute early.
+- Started inside a slot (or the engine was down at its start): ON for the time the slot has left.
+- Switched by hand during a slot: that slot is left alone. The next slot runs as usual.
+- Heater: no ON stretch longer than its max ON (touching slots count as one), and at least its min OFF between
+  slots. Router/UPS sockets cannot have a schedule.
+- A channel runs either a schedule or a cycle. Starting one stops the other.
+- Stopping a schedule leaves the switch as it is. A slot that is ON ends on its device timer.

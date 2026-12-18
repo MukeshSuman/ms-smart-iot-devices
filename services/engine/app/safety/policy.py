@@ -12,7 +12,10 @@ from app.db.models import Channel, SafetyProfile
 HEATER_MAX_ON_CAP = 120
 KEEP_ON_MAX_OFF_CAP = 60
 DEFAULT_HEATER_MAX_ON = 90
-DEFAULT_HEATER_MIN_OFF = 10
+# Hard lock after OFF: only stops an accidental OFF-ON double tap.
+DEFAULT_HEATER_MIN_OFF = 1
+# After that, ON is allowed but the dashboard warns until the appliance had time to cool.
+COOL_DOWN_MINUTES = 5
 DEFAULT_KEEP_ON_MAX_OFF = 30
 TOLERANCE_S = 60
 # A device timer may be late by up to about 30 s. Beyond this it has failed.
@@ -67,6 +70,13 @@ def rest_left(channel: Channel, on: bool, in_state_s: float | None) -> int:
     minutes = channel.min_off_minutes
     rest = (DEFAULT_HEATER_MIN_OFF if minutes is None else minutes) * 60
     return max(0, round(rest - in_state_s))
+
+
+def cool_left(channel: Channel, on: bool, in_state_s: float | None) -> int:
+    """Seconds of the cool-down warning left for a heater that is OFF. Never blocks a command."""
+    if channel.safety_profile != SafetyProfile.HEATER or on or in_state_s is None:
+        return 0
+    return max(0, round(COOL_DOWN_MINUTES * 60 - in_state_s))
 
 
 def check_command(

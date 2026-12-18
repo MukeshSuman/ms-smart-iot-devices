@@ -1,22 +1,24 @@
-"""Runs ON/OFF cycles.
+"""Runs ON/OFF cycles and daily schedules.
 
 Every command goes through ControlService, so limits and device timers always apply. An ON
-step is switched OFF by the timer inside the device. Only the next ON needs this engine.
+step or slot is switched OFF by the timer inside the device. Only the next ON needs this engine.
+A channel has at most one of them running: starting one stops the other.
 """
 
 import asyncio
 import logging
 from datetime import datetime, timedelta
-from math import ceil
+from math import ceil, floor
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlmodel import Session, col, select
 
 from app import heartbeat
-from app.db.models import Channel, Rule, RuleRun
+from app.db.models import Channel, Device, Rule, RuleRun, Schedule, Site
 from app.drivers.base import DriverError
 from app.safety.policy import LimitError, safe_state
-from app.scheduler import plan
+from app.scheduler import plan, timetable
 from app.service import ControlService, NotFoundError
 
 log = logging.getLogger(__name__)
@@ -32,6 +34,7 @@ class Scheduler:
         self._service = service
         self._db = service.db
         self._retry_at: dict[int, datetime] = {}
+        self._schedule_retry_at: dict[int, datetime] = {}
         self._ticking = asyncio.Lock()
         service.on_manual_change = self.pause_channel
 
@@ -68,6 +71,9 @@ class Scheduler:
             steps = plan.parse(rule.params)
             self._end_runs(db, rule)
             rule.enabled = True
+            schedule = self._schedule(db, rule.channel_id)
+            if schedule:
+                schedule.enabled = False
             ends_at = now + timedelta(minutes=steps[0].minutes)
             db.add(RuleRun(rule_id=rule_id, started_at=now, step_ends_at=ends_at))
             db.commit()
@@ -83,13 +89,86 @@ class Scheduler:
             db.commit()
 
     def pause_channel(self, channel_id: int) -> None:
-        """Someone switched by hand: their wish wins until the cycle is started again."""
+        """Someone switched by hand: their wish wins until the cycle is started again, or
+        until the schedule's next slot."""
         with Session(self._db) as db:
             rule = self._rule(db, channel_id)
             run = self._run(db, rule.id) if rule else None
             if run and run.status == "running":
                 run.status = "paused"
-                db.commit()
+            schedule = self._schedule(db, channel_id)
+            if schedule and schedule.enabled:
+                slots = timetable.parse(schedule.params)
+                window = timetable.current(slots, self._zone(db, channel_id), self._service.now())
+                if window:
+                    schedule.handled_start = window.start
+            db.commit()
+
+    def save_schedule(self, channel_id: int, slots: list[dict[str, Any]]) -> Schedule:
+        """Create or replace the schedule of a channel. It is saved switched off."""
+        params = {"slots": slots}
+        with Session(self._db, expire_on_commit=False) as db:
+            channel = db.get(Channel, channel_id)
+            if channel is None:
+                raise NotFoundError("Channel not found")
+            timetable.validate(channel, timetable.parse(params))
+            if not self._service.has_timer(channel):
+                raise LimitError(f"{channel.name}: this device has no built-in timer.")
+            schedule = self._schedule(db, channel_id) or Schedule(
+                channel_id=channel_id, created_at=self._service.now()
+            )
+            schedule.params, schedule.enabled, schedule.error = params, False, None
+            db.add(schedule)
+            db.commit()
+        return schedule
+
+    def start_schedule(self, schedule_id: int) -> None:
+        """A slot that is already running is switched ON for the time it has left."""
+        with Session(self._db) as db:
+            schedule = db.get(Schedule, schedule_id)
+            if schedule is None:
+                raise NotFoundError("Schedule not found")
+            rule = self._rule(db, schedule.channel_id)
+            if rule:
+                rule.enabled = False
+                self._end_runs(db, rule)
+            schedule.enabled, schedule.handled_start, schedule.error = True, None, None
+            db.commit()
+        self._schedule_retry_at.pop(schedule_id, None)
+
+    def stop_schedule(self, schedule_id: int) -> None:
+        """Leaves the switch as it is. A slot that is ON ends on the timer inside the device."""
+        with Session(self._db) as db:
+            schedule = db.get(Schedule, schedule_id)
+            if schedule is None:
+                raise NotFoundError("Schedule not found")
+            schedule.enabled = False
+            db.commit()
+
+    def view_schedule(self, channel_id: int) -> dict[str, Any] | None:
+        with Session(self._db) as db:
+            schedule = self._schedule(db, channel_id)
+            if schedule is None:
+                return None
+            zone = self._zone(db, channel_id)
+        now = self._service.now()
+        slots = timetable.parse(schedule.params)
+        window = timetable.current(slots, zone, now)
+        following = timetable.upcoming(slots, zone, now)
+
+        def out(w: timetable.Window | None) -> dict[str, str] | None:
+            return {"start": w.start.isoformat(), "end": w.end.isoformat()} if w else None
+
+        return {
+            "id": schedule.id,
+            "slots": schedule.params["slots"],
+            "enabled": schedule.enabled,
+            "error": schedule.error,
+            "current": out(window),
+            "next": out(following),
+            # In a slot that was acted on or skipped. With the channel OFF it was skipped.
+            "handled": bool(window and schedule.handled_start == window.start),
+        }
 
     def view(self, channel_id: int) -> dict[str, Any] | None:
         """What the dashboard shows for a channel."""
@@ -133,6 +212,62 @@ class Scheduler:
                     await self._advance(run_id)
                 except Exception:  # one broken cycle must not stop the others
                     log.exception("Cycle run %s failed; retrying", run_id)
+            with Session(self._db) as db:
+                ids = db.exec(select(Schedule.id).where(col(Schedule.enabled))).all()
+            for schedule_id in ids:
+                heartbeat.beat("scheduler")
+                try:
+                    await self._follow_schedule(schedule_id)
+                except Exception:
+                    log.exception("Schedule %s failed; retrying", schedule_id)
+
+    async def _follow_schedule(self, schedule_id: int) -> None:
+        """At the start of a slot, switch ON with the device timer set to the slot's end."""
+        now = self._service.now()
+        if now < self._schedule_retry_at.get(schedule_id, now):
+            return
+        with Session(self._db, expire_on_commit=False) as db:
+            schedule = db.get(Schedule, schedule_id)
+            if schedule is None or not schedule.enabled:
+                return
+            channel = db.get(Channel, schedule.channel_id)
+            zone = self._zone(db, schedule.channel_id)
+        slots = timetable.parse(schedule.params)
+        window = timetable.current(slots, zone, now)
+        if window is None or schedule.handled_start == window.start:
+            return
+        end = window.end
+        for following in timetable.windows(slots, zone, now):
+            if following.start == end:  # touching slots: one timer, no OFF and ON in between
+                end = following.end
+        minutes = floor((end - now).total_seconds() / 60)  # never past the slot's end
+        if minutes < 1:
+            self._update_schedule(schedule_id, window.start, None)
+            return
+        status = await self._service.refresh(channel.device_id)
+        if not status.online:
+            self._schedule_retry_at[schedule_id] = now + RETRY
+            return
+        if self._service.channel_view(channel)["rest_seconds"]:
+            self._schedule_retry_at[schedule_id] = now + RETRY  # a heater starts after its rest
+            return
+        try:
+            await self._service.switch(channel.id, True, minutes, f"rule:schedule-{schedule_id}")
+        except LimitError as exc:
+            self._update_schedule(schedule_id, window.start, str(exc))  # skip this slot only
+            return
+        except DriverError:
+            self._schedule_retry_at[schedule_id] = now + RETRY
+            return
+        self._update_schedule(schedule_id, window.start, None)
+
+    def _update_schedule(self, schedule_id: int, handled: datetime, error: str | None) -> None:
+        with Session(self._db) as db:
+            schedule = db.get(Schedule, schedule_id)
+            if schedule is None or not schedule.enabled:
+                return  # stopped while the command was on its way
+            schedule.handled_start, schedule.error = handled, error
+            db.commit()
 
     async def _advance(self, run_id: int) -> None:
         now = self._service.now()
@@ -166,7 +301,10 @@ class Scheduler:
         state = self._service.channel_view(channel)
         planned = timedelta(minutes=step.minutes)
         if step.on and state["rest_seconds"]:
-            self._update(run.id, step_ends_at=now + planned)  # start after the rest, full length
+            # Look again when the rest is over (not every tick), still with the full step ahead.
+            wait = timedelta(seconds=min(state["rest_seconds"], RETRY.total_seconds()))
+            self._update(run.id, step_ends_at=now + wait + planned)
+            self._retry_at[rule.id] = now + wait
             return
         minutes = max(1, ceil((run.step_ends_at - now).total_seconds() / 60))
         # Leaving the safe state, and any plain ON, is ended by the timer inside the device.
@@ -201,6 +339,17 @@ class Scheduler:
         )
         for run in runs:
             run.status, run.ended_at = "stopped", self._service.now()
+
+    @staticmethod
+    def _schedule(db: Session, channel_id: int) -> Schedule | None:
+        return db.exec(select(Schedule).where(Schedule.channel_id == channel_id)).first()
+
+    @staticmethod
+    def _zone(db: Session, channel_id: int) -> ZoneInfo:
+        channel = db.get(Channel, channel_id)
+        device = db.get(Device, channel.device_id) if channel else None
+        site = db.get(Site, device.site_id) if device else None
+        return ZoneInfo(site.timezone if site else "Asia/Kolkata")
 
     @staticmethod
     def _rule(db: Session, channel_id: int) -> Rule | None:

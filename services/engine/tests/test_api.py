@@ -47,6 +47,55 @@ def test_token_is_required(client):
 def test_real_device_refuses_placeholder_token():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, driver="tuya", api_token="change-me")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, app_env="live", api_token="change-me")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, app_env="production", api_token="secret")
+
+
+def test_environment_follows_driver_when_unset():
+    assert Settings(_env_file=None, driver="tuya", api_token="secret").environment == "live"
+    assert Settings(_env_file=None).environment == "local"
+    assert Settings(_env_file=None, app_env="local", driver="tuya").environment == "local"
+
+
+def test_local_starts_with_simulator_and_can_switch(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("APP_ENV", "local")
+    monkeypatch.setenv("DRIVER", "tuya")  # ignored for the start: local always begins simulated
+    monkeypatch.setenv("API_TOKEN", "secret")
+    get_settings.cache_clear()
+    try:
+        with TestClient(app, headers={"Authorization": "Bearer secret"}) as c:
+            health = c.get("/api/health").json()
+            assert health["simulator"] and health["can_switch"] and health["environment"] == "local"
+            assert c.post("/api/channels/4/on", json={}).status_code == 204
+            real = c.post("/api/mode", json={"simulator": False}).json()
+            assert not real["simulator"] and c.get("/api/devices").json() == []
+            back = c.post("/api/mode", json={"simulator": True}).json()
+            assert back["simulator"]
+            assert c.get("/api/devices/1/state").json()["channels"][3]["on"]  # simulator kept
+        assert (tmp_path / "iot.db").exists() and (tmp_path / "iot-sim.db").exists()
+        with TestClient(app, headers={"Authorization": "Bearer secret"}) as c:
+            assert c.get("/api/health").json()["simulator"]  # every start is simulated again
+    finally:
+        get_settings.cache_clear()
+
+
+def test_live_cannot_switch(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("APP_ENV", "live")
+    monkeypatch.setenv("API_TOKEN", "secret")
+    get_settings.cache_clear()
+    try:
+        with TestClient(app, headers={"Authorization": "Bearer secret"}) as c:
+            health = c.get("/api/health").json()
+            assert not health["simulator"] and not health["can_switch"]
+            assert c.post("/api/mode", json={"simulator": True}).status_code == 409
+            anonymous = c.post("/api/mode", json={"simulator": True}, headers={"Authorization": ""})
+            assert anonymous.status_code == 401
+    finally:
+        get_settings.cache_clear()
 
 
 def test_add_device_flow(client, tmp_path):
