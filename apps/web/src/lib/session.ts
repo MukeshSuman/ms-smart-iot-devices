@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 // Single-user login. For several users later, replace checkLogin and put a user id in the token.
@@ -30,10 +30,16 @@ export function checkLogin(username: string, password: string): boolean {
 
 export async function startSession(): Promise<void> {
   const expires = String(Date.now() + MAX_AGE_S * 1000);
+  // Behind a tunnel or proxy the page is https even though this server gets plain http.
+  const https = (await headers()).get("x-forwarded-proto")?.split(",")[0].trim() === "https";
   (await cookies()).set(COOKIE, `${expires}.${sign(expires)}`, {
     httpOnly: true,
-    sameSite: "strict",
-    // Not "secure": the dashboard is also opened over plain http on the home network.
+    // Not "strict": Android may treat opening the installed app from the home screen as coming
+    // from another site and leave a strict cookie out, so every start asked for the password.
+    // "lax" still keeps the cookie off POST and PATCH requests from other sites.
+    sameSite: "lax",
+    // Only on https: on the home network the dashboard is also opened over plain http.
+    secure: https,
     maxAge: MAX_AGE_S,
     path: "/",
   });

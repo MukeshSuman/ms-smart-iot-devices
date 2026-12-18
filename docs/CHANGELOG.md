@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-18: Installed app kept asking for the password
+- **What:** the login cookie is now `SameSite=Lax` instead of `Strict`, and `Secure` when the page is opened over https.
+- **Why:** opening the installed app from the Android home screen could leave a strict cookie out.
+  Users who logged in before must log in once more.
+
 ## 2026-12-17: Deploy from Portainer
 - **What:** settings reach the engine from the stack's environment variables, not only from an `.env` file.
   `DATA_PATH` chooses the data folder. The engine gets 90 s to start before it counts as unhealthy.
