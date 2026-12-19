@@ -4,6 +4,7 @@ import { House, LogOut, Plus, ScrollText } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { call } from "@/lib/api";
+import { WEB_VERSION } from "@/lib/version";
 
 const LINKS = [
   { href: "/", label: "Home", icon: House },
@@ -22,8 +23,9 @@ export function Nav() {
 
   return (
     <header className="mb-5 flex items-center justify-between">
-      <Link href="/" className="text-2xl font-bold">
+      <Link href="/" className="flex items-baseline gap-2 text-2xl font-bold">
         Smart Home
+        <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-xs font-medium text-slate-300">v{WEB_VERSION}</span>
       </Link>
       <div className="flex items-center gap-2">
         {/* Bottom bar on phones, top links on larger screens. */}

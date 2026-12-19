@@ -4,6 +4,7 @@ from pydantic import ValidationError
 
 from app.config import Settings, get_settings
 from app.main import app
+from app.version import VERSION
 
 
 @pytest.fixture
@@ -69,6 +70,7 @@ def test_local_starts_with_simulator_and_can_switch(tmp_path, monkeypatch):
         with TestClient(app, headers={"Authorization": "Bearer secret"}) as c:
             health = c.get("/api/health").json()
             assert health["simulator"] and health["can_switch"] and health["environment"] == "local"
+            assert health["version"] == VERSION and health["version"] != "dev"
             assert c.post("/api/channels/4/on", json={}).status_code == 204
             real = c.post("/api/mode", json={"simulator": False}).json()
             assert not real["simulator"] and c.get("/api/devices").json() == []

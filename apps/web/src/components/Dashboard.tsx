@@ -10,6 +10,7 @@ import type { Channel, HomeData } from "@/lib/types";
 import { ChannelCard } from "./ChannelCard";
 import { DurationSheet } from "./DurationSheet";
 import { ModeSwitch } from "./ModeSwitch";
+import { VersionInfo } from "./VersionInfo";
 import { Alert, PRIMARY } from "./ui";
 
 const REFRESH_MS = 5_000;
@@ -78,6 +79,7 @@ export function Dashboard({ initial }: { initial: HomeData | null }) {
       <div className="space-y-6">
         <ModeSwitch mode={data.mode} />
         <Empty />
+        <VersionInfo versions={data.versions} />
       </div>
     );
   }
@@ -155,6 +157,7 @@ export function Dashboard({ initial }: { initial: HomeData | null }) {
           onPick={(on, minutes) => switchTo(asking, on, minutes)}
         />
       )}
+      {data && <VersionInfo versions={data.versions} />}
     </div>
   );
 }

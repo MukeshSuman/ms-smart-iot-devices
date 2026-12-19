@@ -1,3 +1,5 @@
+import type { Versions } from "./version";
+
 export type Profile = "heater" | "keep_on" | "normal";
 
 /** How the device is installed. null: not chosen yet. */
@@ -65,7 +67,7 @@ export type DeviceState = {
 };
 
 export type Mode = { environment: "local" | "live"; simulator: boolean; can_switch: boolean };
-export type HomeData = { mode: Mode; simulator: boolean; devices: DeviceState[] };
+export type HomeData = { mode: Mode; simulator: boolean; devices: DeviceState[]; versions: Versions };
 
 export type FoundDevice = {
   tuya_id: string;

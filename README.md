@@ -80,4 +80,22 @@ Ek switch ko ek hi server chalaye: NAS wala chalu ho to doosre computer wala ban
 docker compose up -d --build
 ```
 
+## Version
+
+Dashboard ke upar `Smart Home` ke saath version dikhta hai (jaise `v0.5.0`). Home page ke sabse neeche
+version aur web/engine ka build time hai: deploy ke baad ye time badla, matlab naya code chal raha hai.
+
+- Phone par purana page khula ho aur naya deploy aa jaye, to neeche **"Naya version aa gaya, reload karo"** button aata hai.
+- Web aur engine ka version alag ho, to peeli chetavni aati hai: poora stack dobara deploy karo.
+- `curl http://localhost:8100/api/health` bhi `version` aur `built_at` batata hai.
+
+Naya version banane ke liye (dono jagah ek saath badalta hai):
+
+```bash
+scripts/set-version.sh 0.6.0
+```
+
+Phir `docs/CHANGELOG.md` mein us version ki line likho, commit, push aur redeploy karo.
+Number ka matlab: `MAJOR.MINOR.PATCH`. Chhota fix: patch (0.5.1). Naya feature: minor (0.6.0).
+
 NAS deploy aur Tailscale M6 mein aayega.

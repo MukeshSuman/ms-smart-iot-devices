@@ -17,6 +17,7 @@ from app.drivers.discovery import DiscoveryError
 from app.runtime import ModeError, Runtime
 from app.safety.policy import LimitError
 from app.service import NotFoundError
+from app.version import VERSION
 
 
 @asynccontextmanager
@@ -29,7 +30,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await app.state.runtime.stop()
 
 
-app = FastAPI(title="ms-smart-iot-devices engine", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="ms-smart-iot-devices engine", version=VERSION, lifespan=lifespan)
 app.include_router(health_router, prefix="/api")
 app.include_router(devices_router, prefix="/api")
 app.include_router(discovery_router, prefix="/api")

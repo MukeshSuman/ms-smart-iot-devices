@@ -1,6 +1,6 @@
 [project]
 name = "iot-engine"
-version = "0.1.0"
+version = "0.5.0"
 description = "Local smart-home engine (REST, scheduler, safety, MCP)"
 requires-python = ">=3.12"
 dependencies = [

@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from app.api.deps import require_token
 from app.config import get_settings
+from app.version import BUILT_AT, VERSION
 
 router = APIRouter()
 
@@ -15,6 +16,8 @@ class Health(BaseModel):
     driver: str
     simulator: bool
     can_switch: bool
+    version: str
+    built_at: str | None  # UTC ISO time of the image build; None in a dev run
 
 
 class Mode(BaseModel):
@@ -29,6 +32,8 @@ def _health(request: Request) -> Health:
         driver="sim" if runtime.simulated else "tuya",
         simulator=runtime.simulated,
         can_switch=runtime.can_switch,
+        version=VERSION,
+        built_at=BUILT_AT,
     )
 
 

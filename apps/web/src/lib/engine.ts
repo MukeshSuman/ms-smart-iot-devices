@@ -1,5 +1,6 @@
 import "server-only";
 import { hasSession } from "./session";
+import { WEB_BUILT_AT, WEB_VERSION } from "./version";
 import type { DeviceState, EngineEvent, History, HomeData, Mode } from "./types";
 
 const TIMEOUT_MS = 90_000; // searching the network for a new device is the slowest call
@@ -37,13 +38,17 @@ async function load<T>(path: string): Promise<T | null> {
 /** null means the engine could not be reached. */
 export async function loadHome(): Promise<HomeData | null> {
   const [health, devices] = await Promise.all([
-    load<Mode>("health"),
+    load<Mode & { version: string; built_at: string | null }>("health"),
     load<{ id: number }[]>("devices"),
   ]);
   if (!health || !devices) return null;
   const states = await Promise.all(devices.map((d) => loadDevice(d.id)));
   const mode = { environment: health.environment, simulator: health.simulator, can_switch: health.can_switch };
-  return { mode, simulator: health.simulator, devices: states.filter((s) => s !== null) };
+  const versions = {
+    web: { version: WEB_VERSION, built_at: WEB_BUILT_AT },
+    engine: { version: health.version, built_at: health.built_at },
+  };
+  return { mode, simulator: health.simulator, devices: states.filter((s) => s !== null), versions };
 }
 
 export const loadDevice = (id: number) => load<DeviceState>(`devices/${id}/state`);

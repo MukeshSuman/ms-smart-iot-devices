@@ -2,17 +2,8 @@ import { notFound } from "next/navigation";
 import { AutoOff } from "@/components/AutoOff";
 import { PANEL } from "@/components/ui";
 import { loadHistory } from "@/lib/engine";
-import { formatDay, formatDuration, formatTime, formatWeekday } from "@/lib/format";
+import { formatDay, formatDuration, formatTime, formatWeekday, sourceLabel } from "@/lib/format";
 
-const SOURCES: Record<string, string> = {
-  ui: "Dashboard se",
-  timer: "Timer se",
-  wall_switch: "Wall switch ya Smart Life app se",
-  failsafe: "Safety ne kiya",
-  first_seen: "Record yahan se shuru",
-  offline: "Bijli, Wi-Fi ya server band tha",
-  back_online: "Wapas online aane par",
-};
 const DAY_SECONDS = 24 * 60 * 60;
 
 export default async function SwitchPage({ params }: { params: Promise<{ id: string }> }) {
@@ -89,7 +80,7 @@ export default async function SwitchPage({ params }: { params: Promise<{ id: str
                   {formatDay(s.start)}, {formatTime(s.start)} – {s.end ? formatTime(s.end) : "abhi tak"}
                 </span>
                 <span className="block text-sm text-slate-300">
-                  {s.source.startsWith("rule:schedule") ? "Schedule se" : s.source.startsWith("rule:") ? "Cycle se" : (SOURCES[s.source] ?? s.source)}
+                  {sourceLabel(s.source)}
                 </span>
               </span>
               <span className="shrink-0 font-semibold tabular-nums">{formatDuration(s.seconds)}</span>

@@ -15,8 +15,9 @@ type Props = {
   onTimer: () => void;
 };
 
+// Every small button is the same box: fixed height, icon over label, one line of text.
 const SMALL =
-  "flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl bg-black/25 text-[11px] font-medium hover:bg-black/40 disabled:opacity-50 sm:min-h-13 sm:text-xs";
+  "flex h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl bg-black/25 text-[11px] leading-none font-medium transition hover:bg-black/40 active:scale-95 disabled:opacity-50 sm:h-12 sm:text-xs";
 
 // One meaning per colour: green is ON, grey is OFF, amber outline is "cannot be seen".
 const LOOK = {
@@ -40,7 +41,7 @@ export function ChannelCard(props: Props) {
 
   return (
     <article
-      className={`flex flex-col gap-2 rounded-3xl border-2 p-2 transition-colors ${LOOK[!seen ? "lost" : on ? "on" : hot ? "hot" : "off"]}`}
+      className={`flex flex-col gap-1.5 rounded-3xl border-2 p-1.5 transition-colors sm:gap-2 sm:p-2 ${LOOK[!seen ? "lost" : on ? "on" : hot ? "hot" : "off"]}`}
     >
       <button
         type="button"
@@ -50,10 +51,10 @@ export function ChannelCard(props: Props) {
         aria-busy={busy}
         disabled={blocked}
         onClick={onTap}
-        className="flex min-h-36 flex-col justify-between gap-2 rounded-2xl p-1.5 text-left disabled:cursor-not-allowed sm:min-h-44 sm:p-2"
+        className="flex min-h-30 flex-col justify-between gap-2 rounded-2xl p-1.5 text-left transition active:scale-[0.98] disabled:cursor-not-allowed sm:min-h-40 sm:p-2"
       >
-        <span className="flex w-full items-start justify-between">
-          <span className={`grid size-10 place-items-center rounded-xl bg-black/30 sm:size-12 sm:rounded-2xl ${tint}`}>
+        <span className="flex w-full items-start justify-between gap-2">
+          <span className={`grid size-9 shrink-0 place-items-center rounded-xl bg-black/30 sm:size-12 sm:rounded-2xl ${tint}`}>
             {busy ? (
               <LoaderCircle className="icon-spin size-5 sm:size-6" aria-hidden />
             ) : (
@@ -63,21 +64,26 @@ export function ChannelCard(props: Props) {
               />
             )}
           </span>
-          {seen && <Toggle on={busy ? pendingOn : on} />}
+          {/* State sits on the right, under its toggle, so the eye reads "switch → ON/OFF" in one place. */}
+          <span className="flex flex-col items-end gap-1">
+            {seen && <Toggle on={busy ? pendingOn : on} />}
+            <span
+              className={`text-xl leading-none font-extrabold tracking-tight sm:text-2xl ${seen ? "" : "text-base text-amber-200 sm:text-lg"}`}
+            >
+              {seen ? ((busy ? pendingOn : on) ? "ON" : "OFF") : "Offline"}
+            </span>
+          </span>
         </span>
         <span className="block w-full">
           <span className="block truncate text-sm font-semibold sm:text-base">{channel.name}</span>
-          <span className={`block text-2xl font-extrabold sm:text-3xl ${seen ? "" : "text-amber-200"}`}>
-            {seen ? (on ? "ON" : "OFF") : "Offline"}
-          </span>
           <span
-            className={`block min-h-8 text-xs leading-snug tabular-nums sm:min-h-10 sm:text-sm ${on ? "text-white" : hot ? "font-medium text-red-200" : "text-slate-300"}`}
+            className={`block min-h-8 text-xs leading-snug tabular-nums sm:min-h-10 sm:text-sm ${on ? "text-white/90" : hot ? "font-medium text-red-200" : "text-slate-300"}`}
           >
             {hot ? warning(channel, elapsed, rest) : detail(channel, elapsed, seen, rest)}
           </span>
         </span>
       </button>
-      <div className="grid grid-cols-2 gap-1">
+      <div className="grid grid-cols-2 gap-1.5">
         <button type="button" disabled={blocked} onClick={onTimer} className={SMALL}>
           <Timer className="size-4" aria-hidden />
           Timer
@@ -85,7 +91,7 @@ export function ChannelCard(props: Props) {
         <Link
           href={`/switch/${channel.id}/cycle`}
           prefetch={false}
-          className={`${SMALL} ${channel.rule?.status === "running" ? "ring-2 ring-white" : ""}`}
+          className={`${SMALL} ${channel.rule?.status === "running" ? "bg-white/15 ring-2 ring-inset ring-white/80" : ""}`}
         >
           <Repeat className="size-4" aria-hidden />
           Cycle
@@ -93,7 +99,7 @@ export function ChannelCard(props: Props) {
         <Link
           href={`/switch/${channel.id}/schedule`}
           prefetch={false}
-          className={`${SMALL} ${channel.schedule?.enabled ? "ring-2 ring-white" : ""}`}
+          className={`${SMALL} ${channel.schedule?.enabled ? "bg-white/15 ring-2 ring-inset ring-white/80" : ""}`}
         >
           <CalendarClock className="size-4" aria-hidden />
           Schedule
@@ -144,7 +150,7 @@ function Toggle({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden
-      className={`flex h-7 w-12 items-center rounded-full p-1 transition-colors sm:h-8 sm:w-14 ${on ? "bg-white" : "bg-slate-600"}`}
+      className={`flex h-6 w-11 items-center rounded-full p-0.5 transition-colors sm:h-8 sm:w-14 sm:p-1 ${on ? "bg-white" : "bg-slate-600"}`}
     >
       <span
         className={`size-5 rounded-full transition-transform sm:size-6 ${on ? "translate-x-5 bg-emerald-600 sm:translate-x-6" : "bg-slate-300"}`}

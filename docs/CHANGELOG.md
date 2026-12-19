@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-19: Version 0.5.0 and a version system
+- **What:** engine and web share one version, now **0.5.0** (M0–M4 done, plus schedule and local/live modes).
+  `scripts/set-version.sh X.Y.Z` sets it in `services/engine/pyproject.toml` and `apps/web/package.json` together.
+- **Where it shows:** a `v0.5.0` tag next to the title; at the bottom of Home, the version and the web and engine
+  build times; `GET /api/health` returns `version` and `built_at`.
+- **Stale page:** a page opened before a redeploy shows "Naya version aa gaya, reload karo". If web and engine
+  versions differ, an amber note asks for a full redeploy.
+- **Why:** after a Portainer redeploy there was no way to tell whether the phone showed the new code.
+- Backup: `backups/2026-12-19-before-version/`.
+
+## 2026-12-19: Clearer logs page and durations
+- **Logs:** events are grouped by day (Aaj, Kal, date), each with a coloured chip (ON, OFF, Timer, Fail…),
+  the source in plain words ("Dashboard se", "Schedule se") and the error in a red box. A "Galtiyan" filter
+  shows only failed commands. Why: the old list was a dense wall of text with raw sources like "ui".
+- **Durations:** past a day they read "1d 15h" instead of "39h 30m".
+- Source labels now live in one place (`lib/format.ts`), shared by the logs and switch pages.
+- **Switch card:** ON/OFF now sits on the right, under the toggle. On phones the card, icon and toggle are
+  smaller (about 15% shorter card). The four small buttons share one fixed size, and an active cycle or
+  schedule fills its button instead of drawing a ring outside it. Card and buttons shrink slightly when pressed.
+- Backup: `backups/2026-12-19-before-ui/`.
+
 ## 2026-12-19: No flip-flop after a tap; switch by hand from the schedule page
 - **Engine:** for 10 s after its own confirmed command, a reading with the old state is ignored. It is not
   recorded as a wall switch, does not pause a cycle or schedule, and triggers no correction.
