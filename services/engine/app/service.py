@@ -31,6 +31,10 @@ STALE = timedelta(seconds=90)
 # After a failed safety correction, wait this long before sending it again. Otherwise every
 # dashboard refresh (each few seconds) would hammer a device that keeps refusing.
 FIX_BACKOFF = timedelta(seconds=30)
+# Right after a command the real switch can still answer a status request with the old state
+# (a queued message on the open connection). Within this time such a reading is not a hand
+# switch, and nothing is corrected because of it.
+SETTLE = timedelta(seconds=10)
 
 
 class NotFoundError(Exception):
@@ -62,6 +66,7 @@ class ControlService:
         self._locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._status: defaultdict[int, Status] = defaultdict(Status)
         self._fix_after: dict[int, datetime] = {}  # channel id -> earliest next correction
+        self._commanded: dict[int, tuple[bool, datetime]] = {}  # channel id -> (state, until)
 
     async def switch(self, channel_id: int, on: bool, minutes: int | None, source: str) -> None:
         channel, device = self._load(channel_id)
@@ -234,6 +239,8 @@ class ControlService:
             channels = db.exec(select(Channel).where(Channel.device_id == device.id)).all()
         for channel in channels:
             on, countdown = reading.on[channel.index], reading.countdown[channel.index]
+            if self._stale(channel.id, on):
+                continue
             state, changed = self._observe(channel, on, countdown, device.last_seen)
             await self._enforce(device, channel, state, countdown, changed)
         with Session(self.db) as db:
@@ -406,8 +413,21 @@ class ControlService:
     ) -> None:
         db.add(StateChange(channel_id=channel_id, on=on, at=at, source=source, unknown=unknown))
 
+    def _stale(self, channel_id: int, on: bool) -> bool:
+        commanded = self._commanded.get(channel_id)
+        if commanded is None:
+            return False
+        state, until = commanded
+        if self.now() >= until:
+            del self._commanded[channel_id]
+            return False
+        if on != state:
+            log.info("Channel %s: ignoring an old reading right after a command", channel_id)
+        return on != state
+
     def _save_state(self, channel_id: int, on: bool, seconds: int, source: str) -> None:
         now = self.now()
+        self._commanded[channel_id] = (on, now + SETTLE)
         with Session(self.db) as db:
             state = db.get(ChannelState, channel_id) or ChannelState(channel_id=channel_id, on=on)
             if state.on != on:

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-19: No flip-flop after a tap; switch by hand from the schedule page
+- **Engine:** for 10 s after its own confirmed command, a reading with the old state is ignored. It is not
+  recorded as a wall switch, does not pause a cycle or schedule, and triggers no correction.
+- **Dashboard:** after a tap the card keeps the chosen state for 6 s, so a late reading cannot flip it back.
+- **Schedule page:** "Abhi ON/OFF karo" buttons. Switching by hand skips only the current slot; the card says so.
+- **Phones:** smaller cards, icons, toggle and text below 640 px wide.
+
 ## 2026-12-18: Heater rest 1 min, then a 5 min warning
 - **What:** after a heater goes OFF, ON is locked for 1 min (was 10). For the next minutes, up to 5 min after OFF,
   its card is red and says how long ago it went OFF, but ON works.

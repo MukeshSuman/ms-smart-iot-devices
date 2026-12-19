@@ -13,6 +13,9 @@ import { ModeSwitch } from "./ModeSwitch";
 import { Alert, PRIMARY } from "./ui";
 
 const REFRESH_MS = 5_000;
+// After a confirmed command, show the chosen state for this long. A reading taken in the
+// same moment can still carry the old state and would make the card flip back and forth.
+const HOLD_MS = 6_000;
 
 export function Dashboard({ initial }: { initial: HomeData | null }) {
   const [data, setData] = useState(initial);
@@ -22,6 +25,7 @@ export function Dashboard({ initial }: { initial: HomeData | null }) {
   const [asking, setAsking] = useState<Channel | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
+  const holds = useRef(new Map<number, Hold>());
 
   const refresh = useCallback(async () => {
     const request = ++latest.current;
@@ -29,7 +33,7 @@ export function Dashboard({ initial }: { initial: HomeData | null }) {
     if (request !== latest.current) return; // a newer refresh has started
     setEngineOnline(next !== null);
     if (next) {
-      setData(next);
+      setData(withHolds(next, holds.current, Date.now()));
       setElapsed(0);
     }
   }, []);
@@ -56,6 +60,7 @@ export function Dashboard({ initial }: { initial: HomeData | null }) {
     const path = `/api/engine/channels/${channel.id}/${on ? "on" : "off"}`;
     const result = await call(path, "POST", minutes ? { minutes } : {});
     if (result.error !== null) setError(result.error);
+    else holds.current.set(channel.id, { on, until: holdUntil() });
     await refresh();
     setPending(null);
   }
@@ -89,7 +94,7 @@ export function Dashboard({ initial }: { initial: HomeData | null }) {
         return (
           <section
             key={device.id}
-            className="space-y-4 rounded-[2rem] border border-slate-700 bg-slate-900 p-3 sm:p-5"
+            className="space-y-3 rounded-[2rem] border border-slate-700 bg-slate-900 p-2 sm:space-y-4 sm:p-5"
           >
             <div className="flex items-center justify-between gap-3 px-1">
               <div className="min-w-0">
@@ -124,7 +129,7 @@ export function Dashboard({ initial }: { initial: HomeData | null }) {
                 Batao yeh extension board hai ya deewar wala board
               </Link>
             )}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
               {device.channels.map((channel) => (
                 <ChannelCard
                   key={channel.id}
@@ -152,6 +157,25 @@ export function Dashboard({ initial }: { initial: HomeData | null }) {
       )}
     </div>
   );
+}
+
+type Hold = { on: boolean; until: number };
+
+const holdUntil = () => Date.now() + HOLD_MS; // called from the tap handler, not render
+
+/** Readings with a fresh command's state kept on the channels it was sent to. */
+function withHolds(data: HomeData, holds: Map<number, Hold>, now: number): HomeData {
+  for (const [id, hold] of holds) if (now >= hold.until) holds.delete(id);
+  if (holds.size === 0) return data;
+  const held = (channel: Channel): Channel => {
+    const hold = holds.get(channel.id);
+    if (!hold || channel.on === hold.on) return channel;
+    return { ...channel, on: hold.on, state_seconds: 0, rest_seconds: 0, cool_seconds: 0 };
+  };
+  return {
+    ...data,
+    devices: data.devices.map((d) => ({ ...d, channels: d.channels.map(held) })),
+  };
 }
 
 function Empty() {

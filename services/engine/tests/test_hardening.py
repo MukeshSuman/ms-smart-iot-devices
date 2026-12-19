@@ -260,3 +260,46 @@ async def test_refused_safety_fix_is_not_hammered(db, clock):
     clock.forward(0.2)
     await service.refresh(1)
     assert failures() > first  # tried again after the pause
+
+
+async def test_old_reading_after_a_command_is_not_a_hand_switch(db, clock):
+    """The real switch can answer with the previous state once, just after a command."""
+    from sqlmodel import select
+
+    from app.db.models import Event
+
+    class Echo(SimDriver):
+        echo: dict[int, bool] | None = None
+
+        async def set_channel(self, device, channel, on):
+            await super().set_channel(device, channel, on)
+            self.stale_next = True
+
+        async def read(self, device):
+            reading = await super().read(device)
+            if getattr(self, "stale_next", False) and self.echo is not None:
+                self.stale_next = False
+                return type(reading)(on=dict(self.echo), countdown={c: 0 for c in self.echo})
+            return reading
+
+    sim = Echo(clock)
+    service = ControlService(db, sim, clock)
+    paused: list[int] = []
+    service.on_manual_change = paused.append
+    await service.refresh(1)
+    sim.echo = dict(sim.state())  # what the switch looked like before the command
+    await service.switch(MOBILE, True, 30, "ui")
+    paused.clear()  # the command itself is a hand switch; only what follows matters
+    sim.stale_next = True
+    clock.forward(0.1)  # the dashboard refreshes 6 s later and gets the old answer
+    await service.refresh(1)
+    with Session(db) as session:
+        assert session.get(ChannelState, MOBILE).on
+        walls = session.exec(select(Event).where(Event.source == "wall_switch")).all()
+    assert walls == [] and paused == []
+    assert await sim.get_countdown(DEV, MOBILE) > 29 * 60  # the timer was not touched
+    clock.forward(0.2)  # later readings count again: a real hand switch is noticed
+    sim.state()[MOBILE] = False
+    await service.refresh(1)
+    with Session(db) as session:
+        assert not session.get(ChannelState, MOBILE).on

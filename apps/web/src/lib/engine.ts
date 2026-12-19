@@ -24,6 +24,8 @@ export async function engineFetch(path: string, init: RequestInit = {}): Promise
 async function load<T>(path: string): Promise<T | null> {
   try {
     const res = await engineFetch(path);
+    // Not logged in: the layout sends the visitor to the login page; nothing to report.
+    if (res.status === 401) return null;
     if (!res.ok) throw new Error(`Engine answered ${res.status}`);
     return (await res.json()) as T;
   } catch (error) {

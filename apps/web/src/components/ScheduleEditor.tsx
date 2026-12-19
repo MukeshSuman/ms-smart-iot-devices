@@ -91,6 +91,7 @@ export function ScheduleEditor({ initial }: { initial: Channel }) {
             </p>
           )}
           {schedule && <Status schedule={schedule} on={channel.on} />}
+          <ManualControl channel={channel} onDone={refresh} />
           {error && <Alert>{error}</Alert>}
           {saved && !error && (
             <p role="status" className="rounded-xl bg-emerald-800/60 px-4 py-3 text-sm">
@@ -161,6 +162,65 @@ export function ScheduleEditor({ initial }: { initial: Channel }) {
         </>
       )}
     </div>
+  );
+}
+
+/** Switch by hand from this page. The schedule then skips its current slot only. */
+function ManualControl({ channel, onDone }: { channel: Channel; onDone: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const heater = channel.safety_profile === "heater";
+  const max = channel.max_on_minutes ?? 90;
+  const choices = [30, 60, 90].filter((m) => m <= max);
+
+  async function send(on: boolean, minutes?: number) {
+    setBusy(true);
+    setError(null);
+    const path = `/api/engine/channels/${channel.id}/${on ? "on" : "off"}`;
+    const result = await call(path, "POST", minutes ? { minutes } : {});
+    setError(result.error);
+    await onDone();
+    setBusy(false);
+  }
+
+  const button =
+    "flex min-h-12 flex-1 items-center justify-center rounded-xl px-3 font-semibold disabled:opacity-50";
+  return (
+    <section className={`${PANEL} space-y-3`} aria-label="Abhi haath se">
+      <p className="flex items-center justify-between gap-3">
+        <span className="font-medium">Abhi switch</span>
+        <strong className={channel.on ? "text-emerald-300" : "text-slate-300"}>
+          {channel.on === null ? "Offline" : channel.on ? "ON" : "OFF"}
+        </strong>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {channel.on ? (
+          <button type="button" disabled={busy} onClick={() => send(false)} className={`${button} bg-slate-700`}>
+            Abhi OFF karo
+          </button>
+        ) : heater ? (
+          choices.map((m) => (
+            <button
+              key={m}
+              type="button"
+              disabled={busy || channel.rest_seconds > 0}
+              onClick={() => send(true, m)}
+              className={`${button} bg-emerald-700 text-white`}
+            >
+              {m} min ON
+            </button>
+          ))
+        ) : (
+          <button type="button" disabled={busy} onClick={() => send(true)} className={`${button} bg-emerald-700 text-white`}>
+            Abhi ON karo
+          </button>
+        )}
+      </div>
+      {error && <Alert>{error}</Alert>}
+      <p className="text-sm text-slate-300">
+        Haath se badalne par schedule sirf abhi wala slot chhod deta hai. Agla slot apne time par chalega.
+      </p>
+    </section>
   );
 }
 

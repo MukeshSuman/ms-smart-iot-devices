@@ -16,7 +16,7 @@ type Props = {
 };
 
 const SMALL =
-  "flex min-h-13 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl bg-black/25 text-xs font-medium hover:bg-black/40 disabled:opacity-50";
+  "flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl bg-black/25 text-[11px] font-medium hover:bg-black/40 disabled:opacity-50 sm:min-h-13 sm:text-xs";
 
 // One meaning per colour: green is ON, grey is OFF, amber outline is "cannot be seen".
 const LOOK = {
@@ -50,15 +50,15 @@ export function ChannelCard(props: Props) {
         aria-busy={busy}
         disabled={blocked}
         onClick={onTap}
-        className="flex min-h-44 flex-col justify-between rounded-2xl p-2 text-left disabled:cursor-not-allowed"
+        className="flex min-h-36 flex-col justify-between gap-2 rounded-2xl p-1.5 text-left disabled:cursor-not-allowed sm:min-h-44 sm:p-2"
       >
         <span className="flex w-full items-start justify-between">
-          <span className={`grid size-12 place-items-center rounded-2xl bg-black/30 ${tint}`}>
+          <span className={`grid size-10 place-items-center rounded-xl bg-black/30 sm:size-12 sm:rounded-2xl ${tint}`}>
             {busy ? (
-              <LoaderCircle className="icon-spin size-6" aria-hidden />
+              <LoaderCircle className="icon-spin size-5 sm:size-6" aria-hidden />
             ) : (
               <Icon
-                className={`size-6 ${on && channel.appliance_type === "fan" ? "icon-spin" : ""}`}
+                className={`size-5 sm:size-6 ${on && channel.appliance_type === "fan" ? "icon-spin" : ""}`}
                 aria-hidden
               />
             )}
@@ -66,18 +66,18 @@ export function ChannelCard(props: Props) {
           {seen && <Toggle on={busy ? pendingOn : on} />}
         </span>
         <span className="block w-full">
-          <span className="block truncate font-semibold">{channel.name}</span>
-          <span className={`block text-3xl font-extrabold ${seen ? "" : "text-amber-200"}`}>
+          <span className="block truncate text-sm font-semibold sm:text-base">{channel.name}</span>
+          <span className={`block text-2xl font-extrabold sm:text-3xl ${seen ? "" : "text-amber-200"}`}>
             {seen ? (on ? "ON" : "OFF") : "Offline"}
           </span>
           <span
-            className={`block min-h-10 text-sm tabular-nums ${on ? "text-white" : hot ? "font-medium text-red-200" : "text-slate-300"}`}
+            className={`block min-h-8 text-xs leading-snug tabular-nums sm:min-h-10 sm:text-sm ${on ? "text-white" : hot ? "font-medium text-red-200" : "text-slate-300"}`}
           >
             {hot ? warning(channel, elapsed, rest) : detail(channel, elapsed, seen, rest)}
           </span>
         </span>
       </button>
-      <div className="grid grid-cols-2 gap-1.5">
+      <div className="grid grid-cols-2 gap-1">
         <button type="button" disabled={blocked} onClick={onTimer} className={SMALL}>
           <Timer className="size-4" aria-hidden />
           Timer
@@ -126,8 +126,13 @@ function detail(channel: Channel, elapsed: number, seen: boolean, rest: number):
   if (rest > 0) return `Rest: ${formatCountdown(rest)} baad ON hoga`;
   const schedule = channel.schedule;
   if (schedule?.enabled) {
+    const next = schedule.next ? formatTime(schedule.next.start) : null;
     if (schedule.current && channel.on) return `Schedule: ${formatTime(schedule.current.end)} par OFF`;
-    if (schedule.next) return `Schedule: ${formatTime(schedule.next.start)} par ON`;
+    // Switched by hand: the schedule waits for its next slot.
+    if (schedule.current) return next ? `Haath se OFF. Schedule ${next} se` : "Haath se OFF";
+    if (channel.on && left > 0) return `Haath se ON, ${formatCountdown(left)} baad OFF`;
+    if (channel.on) return next ? `Haath se ON. Schedule ${next} se` : "Haath se ON";
+    if (next) return `Schedule: ${next} par ON`;
   }
   if (left > 0) return `${channel.rule?.status === "running" ? "Cycle: " : ""}${formatCountdown(left)} baad khud ${channel.on ? "OFF" : "ON"}`;
   if (!channel.on && channel.auto_off_minutes) return `Auto OFF: ${channel.auto_off_minutes} min`;
@@ -139,10 +144,10 @@ function Toggle({ on }: { on: boolean }) {
   return (
     <span
       aria-hidden
-      className={`flex h-8 w-14 items-center rounded-full p-1 transition-colors ${on ? "bg-white" : "bg-slate-600"}`}
+      className={`flex h-7 w-12 items-center rounded-full p-1 transition-colors sm:h-8 sm:w-14 ${on ? "bg-white" : "bg-slate-600"}`}
     >
       <span
-        className={`size-6 rounded-full transition-transform ${on ? "translate-x-6 bg-emerald-600" : "bg-slate-300"}`}
+        className={`size-5 rounded-full transition-transform sm:size-6 ${on ? "translate-x-5 bg-emerald-600 sm:translate-x-6" : "bg-slate-300"}`}
       />
     </span>
   );
