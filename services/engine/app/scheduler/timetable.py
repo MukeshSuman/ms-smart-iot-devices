@@ -54,6 +54,27 @@ def parse(params: dict[str, Any]) -> list[Slot]:
     return slots
 
 
+def check_ranges(ranges: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Up to two planned stretches of the day, such as 21:00-07:00. They only guide the owner
+    while making slots (the dashboard marks slots outside them); the engine never acts on them.
+    """
+    if len(ranges) > 2:
+        raise LimitError("Zyada se zyada 2 planned time ho sakte hain.")
+    minutes: list[set[int]] = []
+    for raw in ranges:
+        start, end = _time(raw.get("start")), _time(raw.get("end"))
+        if start == end:
+            raise LimitError("Planned time: shuru aur khatam alag rakho.")
+        a, b = start.hour * 60 + start.minute, end.hour * 60 + end.minute
+        minutes.append({(a + m) % DAY for m in range((b - a) % DAY)})
+    if len(minutes) == 2 and minutes[0] & minutes[1]:
+        raise LimitError("Dono planned time ek-doosre par chadh rahe hain.")
+    return [
+        {"start": r["start"], "end": r["end"], "enabled": bool(r.get("enabled", True))}
+        for r in ranges
+    ]
+
+
 def validate(channel: Channel, slots: list[Slot]) -> None:
     """Reject a schedule the safety layer would stop later anyway."""
     if not 1 <= len(slots) <= MAX_SLOTS:

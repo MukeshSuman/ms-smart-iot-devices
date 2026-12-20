@@ -23,9 +23,18 @@ class SlotIn(BaseModel):
     days: list[int] = Field(default=[0, 1, 2, 3, 4, 5, 6], min_length=1, max_length=7)
 
 
+class RangeIn(BaseModel):
+    """A planned stretch of the day; a guide for the dashboard only."""
+
+    start: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    end: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    enabled: bool = True
+
+
 class ScheduleIn(BaseModel):
     channel_id: int
     slots: list[SlotIn] = Field(min_length=1, max_length=12)
+    ranges: list[RangeIn] = Field(default=[], max_length=2)
 
 
 @router.get("/channels/{channel_id}/schedule")
@@ -36,7 +45,8 @@ async def get_schedule(channel_id: int, request: Request) -> dict[str, Any] | No
 @router.post("/schedules")
 async def save_schedule(body: ScheduleIn, request: Request) -> dict[str, int]:
     slots = [slot.model_dump() for slot in body.slots]
-    schedule = request.app.state.scheduler.save_schedule(body.channel_id, slots)
+    ranges = [r.model_dump() for r in body.ranges]
+    schedule = request.app.state.scheduler.save_schedule(body.channel_id, slots, ranges)
     return {"id": schedule.id}
 
 

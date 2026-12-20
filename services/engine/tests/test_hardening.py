@@ -285,7 +285,7 @@ async def test_old_reading_after_a_command_is_not_a_hand_switch(db, clock):
     sim = Echo(clock)
     service = ControlService(db, sim, clock)
     paused: list[int] = []
-    service.on_manual_change = paused.append
+    service.on_manual_change = lambda channel_id, on: paused.append(channel_id)
     await service.refresh(1)
     sim.echo = dict(sim.state())  # what the switch looked like before the command
     await service.switch(MOBILE, True, 30, "ui")

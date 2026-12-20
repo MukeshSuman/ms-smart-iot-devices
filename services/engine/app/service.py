@@ -61,8 +61,8 @@ class ControlService:
         self.db = db
         self.now = now
         self._driver = driver
-        # Called when a person switches a channel, so that automation gives way.
-        self.on_manual_change: Callable[[int], None] = lambda channel_id: None
+        # Called with (channel id, new state) when a person switches a channel: automation adapts.
+        self.on_manual_change: Callable[[int, bool], None] = lambda channel_id, on: None
         self._locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._status: defaultdict[int, Status] = defaultdict(Status)
         self._fix_after: dict[int, datetime] = {}  # channel id -> earliest next correction
@@ -86,7 +86,7 @@ class ControlService:
                 raise
             self._log(channel.id, action, source, True, **details)
             if not source.startswith("rule:"):
-                self.on_manual_change(channel.id)
+                self.on_manual_change(channel.id, on)
 
     async def refresh(self, device_id: int) -> Status:
         """Return a recent status, reading the device if the last reading is old."""
@@ -304,7 +304,7 @@ class ControlService:
         if changed:
             self._log(channel.id, "on" if on else "off", changed, True)
         if changed == "wall_switch":
-            self.on_manual_change(channel.id)
+            self.on_manual_change(channel.id, on)
         return state, changed
 
     def _timer_ran_on(self, state: ChannelState, countdown: int) -> bool:

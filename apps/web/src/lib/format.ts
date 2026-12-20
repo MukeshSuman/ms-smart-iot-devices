@@ -16,7 +16,8 @@ export function formatDuration(seconds: number): string {
   const minutes = Math.floor((seconds % 3600) / 60);
   // Past a day, minutes are noise: "1d 15h" reads faster than "39h 30m".
   if (days) return hours ? `${days}d ${hours}h` : `${days}d`;
-  return hours ? `${hours}h ${minutes}m` : `${minutes}m`;
+  if (hours) return minutes ? `${hours}h ${minutes}m` : `${hours}h`;
+  return `${minutes}m`;
 }
 
 export function formatCountdown(seconds: number): string {

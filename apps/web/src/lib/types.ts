@@ -23,9 +23,13 @@ export type Cycle = {
 export type Slot = { start: string; end: string; days: number[] };
 export type TimeWindow = { start: string; end: string };
 
+/** A planned stretch of the day, such as 21:00-07:00. Only guides slot making; the engine ignores it. */
+export type PlannedRange = { start: string; end: string; enabled: boolean };
+
 export type Schedule = {
   id: number;
   slots: Slot[];
+  ranges: PlannedRange[];
   enabled: boolean;
   error: string | null;
   /** The ON slot running now, if any. */

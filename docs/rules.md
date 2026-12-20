@@ -45,8 +45,20 @@ ON during chosen times of day, OFF the rest of the time. Example: ON 21:00 to 23
   turns itself OFF even if the server is down. Slots that touch get one timer, so there is no OFF in between.
   The timer counts whole minutes, so a slot started part-way through a minute ends up to a minute early.
 - Started inside a slot (or the engine was down at its start): ON for the time the slot has left.
-- Switched by hand during a slot: that slot is left alone. The next slot runs as usual.
+- Switched OFF by hand during a slot: that slot is skipped. The next slot runs as usual.
+- Switched ON by hand during a slot (after a hand OFF) or up to 2 hours before one: it joins that slot and
+  stays ON until the slot's end (the device timer is moved there). A heater still stops at its max ON.
 - Heater: no ON stretch longer than its max ON (touching slots count as one), and at least its min OFF between
   slots. Router/UPS sockets cannot have a schedule.
 - A channel runs either a schedule or a cycle. Starting one stops the other.
 - Stopping a schedule leaves the switch as it is. A slot that is ON ends on its device timer.
+- **Planned time** (optional): up to two stretches of the day, each with an on/off toggle, saved as
+  `"ranges": [{"start": "21:00", "end": "07:00", "enabled": true}]`. They must not overlap. They only guide the
+  dashboard while making slots: a slot outside every enabled range is marked orange. The engine never switches
+  anything because of them.
+- In the editor, slots are kept in the order the day runs (re-sorted when you leave a slot), counted from the
+  start of the first enabled planned time, else from the end of the longest OFF stretch: 23:00 comes before 00:30.
+  Of two overlapping slots the one added later is marked red, and the schedule cannot be saved until it is fixed.
+- Between slots the editor shows the OFF time in a yellow chip, and after the last slot the OFF until the first.
+- **JSON:** the editor can copy and paste a schedule as `{"slots": [...], "ranges": [...]}`. Pasted JSON is
+  validated for format first; the channel's own limits are checked when it is saved.

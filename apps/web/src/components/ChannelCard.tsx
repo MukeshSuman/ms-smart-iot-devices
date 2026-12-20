@@ -136,6 +136,10 @@ function detail(channel: Channel, elapsed: number, seen: boolean, rest: number):
     if (schedule.current && channel.on) return `Schedule: ${formatTime(schedule.current.end)} par OFF`;
     // Switched by hand: the schedule waits for its next slot.
     if (schedule.current) return next ? `Haath se OFF. Schedule ${next} se` : "Haath se OFF";
+    // Switched ON by hand before a slot: the engine joins it to that slot, so it ends with the slot.
+    const endsWithNext =
+      schedule.next && Math.abs(Date.now() + left * 1000 - new Date(schedule.next.end).getTime()) < 90_000;
+    if (channel.on && left > 0 && endsWithNext) return `Slot ke saath ${formatTime(schedule.next!.end)} par OFF`;
     if (channel.on && left > 0) return `Haath se ON, ${formatCountdown(left)} baad OFF`;
     if (channel.on) return next ? `Haath se ON. Schedule ${next} se` : "Haath se ON";
     if (next) return `Schedule: ${next} par ON`;

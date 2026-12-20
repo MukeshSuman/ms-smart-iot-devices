@@ -1,5 +1,51 @@
 # Changelog
 
+## 2026-12-20: Version 0.8.0, switching ON by hand joins the schedule's slot
+- **Owner's decision:** a channel switched ON by hand shortly before a slot stays ON and runs on through that
+  slot, instead of going OFF just before it starts.
+- **Before a slot (up to 2 h ahead):** the engine moves the device timer to the slot's end (touching slots count
+  as one). More than 2 h ahead nothing changes.
+- **Inside a slot that was skipped by hand OFF:** ON by hand joins the slot again, so it ends at the slot's end
+  instead of staying ON with no timer.
+- **Heater:** the joined run never passes its max ON (90 min) counted from when it went ON. If the max ON ends
+  before the slot starts, the run is not stretched; the slot starts it after its rest.
+- At a slot's start, a channel already ON with a timer to the slot's end gets no second command, and a heater
+  at its max ON no longer marks the slot as failed.
+- Hand OFF is unchanged: it skips the current slot only.
+- Card: "Slot ke saath 7:02 pm par OFF". 5 new engine tests.
+- Backup: `backups/2026-12-20-before-manual-join/`.
+
+## 2026-12-20: Version 0.7.0, schedule: OFF gaps, JSON copy/paste, day list from the schedule start
+- **OFF gaps:** between two slots a yellow chip shows the OFF time ("OFF 5m, 22:25 se 22:30 tak"). After the last
+  slot a chip shows the OFF until the first slot comes round again ("OFF 14h 35m, 06:25 se 21:00 tak").
+- **JSON:** "JSON copy karo" copies `{"slots": [...], "ranges": [...]}` (times only, nothing about the switch).
+  "JSON daalo" takes pasted JSON; "Validate karo" checks the format (unknown keys, HH:MM times, days 0-6, 1-12 slots,
+  at most 2 planned times, overlaps) and lists every problem. Valid JSON is put into the editor only on
+  "Editor mein lagao"; switch limits such as the heater's 90 min are still checked on save. On plain http
+  (a LAN address) copy falls back to the old copy command, or shows the text to copy by hand.
+- **Day list:** "Aaj aise chalega" now starts where the schedule's day starts (the planned time, else after the
+  longest OFF), e.g. 21:00 ... 06:25, and ends with the long OFF until 21:00. The colour bar stays 00-24.
+- No OFF chip between two slots that run on different days: the clock gap between them is not a real OFF.
+- Backup: `backups/2026-12-20-before-schedule-json/`.
+
+## 2026-12-20: Version 0.6.1, slots ordered by the owner's day, not the clock
+- **Bug:** with a night schedule (planned time 21:00-07:00), a slot at 00:00 or 00:30 jumped above the 21:00 slot,
+  because slots were sorted from midnight.
+- **Fix:** slots are sorted from the start of the first enabled planned time. Without one, the day starts after the
+  longest OFF stretch, so 21:00, 23:00, 00:00, 01:00 stay in that order, and day slots stay in clock order.
+  Changing a planned time re-orders the slots too.
+
+## 2026-12-20: Version 0.6.0, schedule editor: order, clashes, planned time
+- **Order:** slots are sorted by start time when you leave a slot, not while typing (moving a slot between its
+  start and end time sent the next tap to a different slot).
+- **Clash:** of two overlapping slots, the newer one gets a red border and says which slot it hits; save is blocked.
+- **Planned time:** up to two stretches such as 21:00-07:00, each with a toggle. Slots outside the enabled ones
+  get an orange border (a warning only). A new slot is placed in a free hour inside the planned time. Overlapping
+  planned times are refused. Stored with the schedule as `ranges`; the engine never acts on them.
+- **Day list:** each ON/OFF stretch shows its length ("21h", "2h 30m"). Whole hours no longer show "0m".
+- Engine: `POST /schedules` accepts `ranges`; `GET /channels/{id}/schedule` returns them. 4 new tests.
+- Backup: `backups/2026-12-20-before-schedule-ranges/`.
+
 ## 2026-12-19: Version 0.5.0 and a version system
 - **What:** engine and web share one version, now **0.5.0** (M0–M4 done, plus schedule and local/live modes).
   `scripts/set-version.sh X.Y.Z` sets it in `services/engine/pyproject.toml` and `apps/web/package.json` together.

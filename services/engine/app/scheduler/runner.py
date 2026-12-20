@@ -17,7 +17,7 @@ from sqlmodel import Session, col, select
 from app import heartbeat
 from app.db.models import Channel, Device, Rule, RuleRun, Schedule, Site
 from app.drivers.base import DriverError
-from app.safety.policy import LimitError, safe_state
+from app.safety.policy import LimitError, max_unsafe_minutes, safe_state
 from app.scheduler import plan, timetable
 from app.service import ControlService, NotFoundError
 
@@ -27,6 +27,9 @@ TICK_S = 2
 # cross with its toggle, so let the device finish first. Real ones can be some seconds late.
 SETTLE = timedelta(seconds=10)
 RETRY = timedelta(seconds=15)
+# Switched ON by hand this close before a slot: stay ON and run on through the slot.
+JOIN_BEFORE = timedelta(hours=2)
+JOIN_REFUSED_WAIT = timedelta(minutes=5)  # a refused join is not retried every tick
 
 
 class Scheduler:
@@ -88,9 +91,12 @@ class Scheduler:
             self._end_runs(db, rule)
             db.commit()
 
-    def pause_channel(self, channel_id: int) -> None:
-        """Someone switched by hand: their wish wins until the cycle is started again, or
-        until the schedule's next slot."""
+    def pause_channel(self, channel_id: int, on: bool = False) -> None:
+        """Someone switched by hand. A cycle pauses until it is started again.
+
+        Schedule: OFF during a slot skips that slot. ON during a slot joins it again, so the slot's
+        end still switches it OFF. ON before a slot is joined to that slot by _follow_schedule.
+        """
         with Session(self._db) as db:
             rule = self._rule(db, channel_id)
             run = self._run(db, rule.id) if rule else None
@@ -101,12 +107,17 @@ class Scheduler:
                 slots = timetable.parse(schedule.params)
                 window = timetable.current(slots, self._zone(db, channel_id), self._service.now())
                 if window:
-                    schedule.handled_start = window.start
+                    schedule.handled_start = None if on else window.start
             db.commit()
 
-    def save_schedule(self, channel_id: int, slots: list[dict[str, Any]]) -> Schedule:
+    def save_schedule(
+        self,
+        channel_id: int,
+        slots: list[dict[str, Any]],
+        ranges: list[dict[str, Any]] | None = None,
+    ) -> Schedule:
         """Create or replace the schedule of a channel. It is saved switched off."""
-        params = {"slots": slots}
+        params = {"slots": slots, "ranges": timetable.check_ranges(ranges or [])}
         with Session(self._db, expire_on_commit=False) as db:
             channel = db.get(Channel, channel_id)
             if channel is None:
@@ -162,6 +173,7 @@ class Scheduler:
         return {
             "id": schedule.id,
             "slots": schedule.params["slots"],
+            "ranges": schedule.params.get("ranges", []),
             "enabled": schedule.enabled,
             "error": schedule.error,
             "current": out(window),
@@ -234,22 +246,26 @@ class Scheduler:
             zone = self._zone(db, schedule.channel_id)
         slots = timetable.parse(schedule.params)
         window = timetable.current(slots, zone, now)
-        if window is None or schedule.handled_start == window.start:
+        if window is None:
+            await self._join_next(schedule_id, channel, slots, zone, now)
             return
-        end = window.end
-        for following in timetable.windows(slots, zone, now):
-            if following.start == end:  # touching slots: one timer, no OFF and ON in between
-                end = following.end
-        minutes = floor((end - now).total_seconds() / 60)  # never past the slot's end
-        if minutes < 1:
+        if schedule.handled_start == window.start:
+            return
+        end = self._merged_end(slots, zone, now, window)
+        if floor((end - now).total_seconds() / 60) < 1:  # never past the slot's end
             self._update_schedule(schedule_id, window.start, None)
             return
         status = await self._service.refresh(channel.device_id)
         if not status.online:
             self._schedule_retry_at[schedule_id] = now + RETRY
             return
-        if self._service.channel_view(channel)["rest_seconds"]:
+        view = self._service.channel_view(channel)
+        if view["rest_seconds"]:
             self._schedule_retry_at[schedule_id] = now + RETRY  # a heater starts after its rest
+            return
+        minutes = self._run_for(channel, view, end, now)
+        if minutes is None:  # already ON with a timer to the end, or a heater at its max ON
+            self._update_schedule(schedule_id, window.start, None)
             return
         try:
             await self._service.switch(channel.id, True, minutes, f"rule:schedule-{schedule_id}")
@@ -260,6 +276,61 @@ class Scheduler:
             self._schedule_retry_at[schedule_id] = now + RETRY
             return
         self._update_schedule(schedule_id, window.start, None)
+
+    async def _join_next(
+        self,
+        schedule_id: int,
+        channel: Channel,
+        slots: list[timetable.Slot],
+        zone: ZoneInfo,
+        now: datetime,
+    ) -> None:
+        """Between slots: a channel switched ON by hand shortly before the next slot stays ON
+        and runs on to that slot's end, instead of going OFF just before the slot starts."""
+        following = timetable.upcoming(slots, zone, now)
+        if following is None or following.start - now > JOIN_BEFORE:
+            return
+        view = self._service.channel_view(channel)
+        if not view["on"]:
+            return
+        end = self._merged_end(slots, zone, now, following)
+        minutes = self._run_for(channel, view, end, now)
+        # A heater near its max ON cannot reach the slot: let the slot start it after its rest.
+        if minutes is None or now + timedelta(minutes=minutes) < following.start:
+            return
+        try:
+            await self._service.switch(channel.id, True, minutes, f"rule:schedule-{schedule_id}")
+        except LimitError:
+            self._schedule_retry_at[schedule_id] = now + JOIN_REFUSED_WAIT
+        except DriverError:
+            self._schedule_retry_at[schedule_id] = now + RETRY
+
+    @staticmethod
+    def _merged_end(
+        slots: list[timetable.Slot], zone: ZoneInfo, now: datetime, window: timetable.Window
+    ) -> datetime:
+        end = window.end
+        for following in timetable.windows(slots, zone, now):
+            if following.start == end:  # touching slots: one timer, no OFF and ON in between
+                end = following.end
+        return end
+
+    @staticmethod
+    def _run_for(
+        channel: Channel, view: dict[str, Any], end: datetime, now: datetime
+    ) -> int | None:
+        """Minutes of ON that reach `end`, kept within the channel's max ON. None: nothing to do."""
+        minutes = floor((end - now).total_seconds() / 60)
+        left = view["seconds_left"] if view["on"] else 0
+        if left and now + timedelta(seconds=left) >= end - timedelta(minutes=1):
+            return None  # its timer already gets there
+        limit = max_unsafe_minutes(channel)
+        if view["on"] and limit is not None:
+            already = (view["state_seconds"] or 0) / 60
+            minutes = min(minutes, floor(limit - already))
+            if minutes * 60 <= left:
+                return None  # the max ON is reached before the timer ends anyway
+        return minutes if minutes >= 1 else None
 
     def _update_schedule(self, schedule_id: int, handled: datetime, error: str | None) -> None:
         with Session(self._db) as db:

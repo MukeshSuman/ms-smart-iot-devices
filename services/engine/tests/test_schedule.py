@@ -234,3 +234,85 @@ def test_api_round_trip(tmp_path, monkeypatch):
             assert c.post(f"/api/schedules/{schedule_id}/disable").status_code == 204
     finally:
         get_settings.cache_clear()
+
+
+def test_planned_ranges_are_saved_and_never_acted_on(scheduler):
+    ranges = [
+        {"start": "21:00", "end": "07:00", "enabled": True},
+        {"start": "12:00", "end": "14:00"},
+    ]
+    # A slot outside the planned time is only marked by the dashboard; the engine accepts it.
+    scheduler.save_schedule(MOBILE, [slot("15:00", "16:00")], ranges)
+    view = scheduler.view_schedule(MOBILE)
+    assert view["ranges"] == [
+        {"start": "21:00", "end": "07:00", "enabled": True},
+        {"start": "12:00", "end": "14:00", "enabled": True},
+    ]
+
+
+@pytest.mark.parametrize(
+    "ranges",
+    [
+        [{"start": "21:00", "end": "07:00"}, {"start": "06:00", "end": "08:00"}],  # overlap
+        [{"start": "09:00", "end": "09:00"}],  # empty
+        [{"start": "01:00", "end": "02:00"}] * 3,  # too many
+    ],
+)
+def test_bad_planned_ranges_are_refused(scheduler, ranges):
+    with pytest.raises(LimitError):
+        scheduler.save_schedule(MOBILE, [slot("21:00", "22:00")], ranges)
+
+
+# --- switched ON by hand: join the slot ---
+
+async def test_hand_on_shortly_before_a_slot_runs_on_through_it(scheduler, service, sim, clock):
+    clock.time = at(1, "20:40")
+    scheduler.start_schedule(scheduler.save_schedule(MOBILE, [slot("21:00", "22:00")]).id)
+    await service.switch(MOBILE, True, 5, "ui")  # a short timer that would end before 21:00
+    await scheduler.tick()
+    left = await sim.get_countdown(DEV, MOBILE)
+    assert 79 * 60 <= left <= 80 * 60  # now ends with the slot, at 22:00
+    await run(scheduler, clock, at(1, "21:59"))
+    assert sim.state()[MOBILE]  # never went OFF in between
+    clock.time = at(1, "22:00") + timedelta(seconds=30)
+    assert not await is_on(sim, MOBILE)  # the switch's own timer ends it
+
+
+async def test_hand_on_long_before_a_slot_is_left_alone(scheduler, service, sim, clock):
+    clock.time = at(1, "17:00")
+    scheduler.start_schedule(scheduler.save_schedule(MOBILE, [slot("21:00", "22:00")]).id)
+    await service.switch(MOBILE, True, 30, "ui")
+    await run(scheduler, clock, at(1, "17:10"))
+    assert 19 * 60 <= await sim.get_countdown(DEV, MOBILE) <= 20 * 60  # still the hand timer
+
+
+async def test_hand_on_inside_a_skipped_slot_joins_it_again(scheduler, service, sim, clock):
+    clock.time = at(1, "20:59")
+    scheduler.start_schedule(scheduler.save_schedule(MOBILE, [slot("21:00", "22:00")]).id)
+    await run(scheduler, clock, at(1, "21:05"))
+    await service.switch(MOBILE, False, None, "ui")  # slot skipped
+    await run(scheduler, clock, at(1, "21:20"))
+    assert not sim.state()[MOBILE]
+    await service.switch(MOBILE, True, None, "ui")  # and back ON by hand, no timer
+    await scheduler.tick()
+    assert 39 * 60 <= await sim.get_countdown(DEV, MOBILE) <= 40 * 60  # OFF at the slot's end
+
+
+async def test_heater_joined_by_hand_stays_within_max_on(scheduler, service, sim, clock):
+    clock.time = at(1, "20:50")
+    scheduler.start_schedule(scheduler.save_schedule(HEATER, [slot("21:00", "22:00")]).id)
+    await service.switch(HEATER, True, 30, "ui")
+    await scheduler.tick()
+    assert 69 * 60 <= await sim.get_countdown(DEV, HEATER) <= 70 * 60  # to 22:00: 70 min in all
+    await run(scheduler, clock, at(1, "21:10"))
+    assert scheduler.view_schedule(HEATER)["error"] is None  # the slot found it running
+
+
+async def test_heater_near_max_on_is_not_stretched(scheduler, service, sim, clock):
+    clock.time = at(1, "20:00")
+    scheduler.start_schedule(scheduler.save_schedule(HEATER, [slot("21:00", "22:00")]).id)
+    await service.switch(HEATER, True, 90, "ui")  # 20:00-21:30, its max ON
+    await run(scheduler, clock, at(1, "21:10"))
+    left = await sim.get_countdown(DEV, HEATER)
+    assert 19 * 60 <= left <= 20 * 60  # still OFF at 21:30: never past 90 min in one run
+    assert scheduler.view_schedule(HEATER)["error"] is None
