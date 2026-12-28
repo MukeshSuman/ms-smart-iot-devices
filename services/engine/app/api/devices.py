@@ -50,6 +50,8 @@ class DeviceOut(BaseModel):
 
 class DeviceState(DeviceOut):
     online: bool
+    # How the engine reaches it: "local" (home Wi-Fi), "cloud" (Tuya, over the internet), "sim".
+    connection: str
     error: str | None
     last_seen: datetime | None
     channels: list[ChannelOut]
@@ -102,6 +104,7 @@ async def device_state(device_id: int, service: Service, request: Request) -> De
     return DeviceState(
         **device.model_dump(exclude={"last_seen"}),
         online=bool(status.online),
+        connection=_connection(request, device_id),
         error=status.error,
         last_seen=device.last_seen,
         channels=[
@@ -180,3 +183,8 @@ async def events(
     with Session(service.db) as db:
         rows = db.exec(query.limit(limit)).all()
     return [{**event.model_dump(), "channel_name": name} for event, name in rows]
+
+
+def _connection(request: Request, device_id: int) -> str:
+    route = getattr(request.app.state.driver, "route", None)
+    return route(device_id) if route else "sim"

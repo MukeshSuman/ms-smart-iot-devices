@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-28: Version 0.9.0, control a switch that is in another house (Tuya cloud route)
+- **Why:** the extension board moved to a house with its own Wi-Fi. The engine only spoke the Tuya local
+  protocol, which works on the same LAN, so the dashboard showed every socket Offline.
+- **New route:** the engine tries the home Wi-Fi first. When the switch is not reachable there and a Tuya IoT
+  Platform login is saved, it uses the Tuya cloud instead (`drivers/tuya_cloud.py`, `drivers/auto.py`). Every
+  10 minutes it checks again whether the switch is back on the home Wi-Fi.
+- **Same safety:** commands go through the same service layer; heater ON still sets the device countdown,
+  which runs inside the switch. The switch command and the timer are separate messages, and every write is
+  read back to confirm.
+- **Quota care:** cloud readings are cached (one read about every 150 s, refreshed early when a countdown may
+  have ended), and calls are counted per month against the trial quota (about 26,000).
+- **Login:** saved from the device page or via `TUYA_ACCESS_ID` / `TUYA_ACCESS_SECRET`. Stored in
+  `data/tuya-cloud.json` (file mode 600). API replies never return the secret.
+- **Dashboard:** "Internet se" badge when a device is reached through the cloud, a clearer offline hint, and a
+  cloud login form with the monthly call counter on the device page.
+- **Limits:** the switch must be on Wi-Fi with internet; a switch that only talks Bluetooth to a phone cannot be
+  reached by any server.
+- Backup: `backups/2026-12-28-before-cloud/`.
+
 ## 2026-12-20: Version 0.8.0, switching ON by hand joins the schedule's slot
 - **Owner's decision:** a channel switched ON by hand shortly before a slot stays ON and runs on through that
   slot, instead of going OFF just before it starts.

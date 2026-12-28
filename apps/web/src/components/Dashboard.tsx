@@ -104,6 +104,11 @@ export function Dashboard({ initial }: { initial: HomeData | null }) {
                 <p className="flex items-center gap-2 text-sm text-slate-300">
                   <span className={`size-2 rounded-full ${online ? "bg-emerald-400" : "bg-red-400"}`} />
                   {online ? `Online, ${onCount} of ${device.channels.length} ON` : "Offline"}
+                  {online && device.connection === "cloud" && (
+                    <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-xs text-sky-100">
+                      Internet se
+                    </span>
+                  )}
                 </p>
                 {device.mount && <p className="text-sm text-slate-300">{mountLabel(device.mount)}</p>}
               </div>
@@ -119,7 +124,9 @@ export function Dashboard({ initial }: { initial: HomeData | null }) {
             {engineOnline && !device.online && (
               <p role="status" className="rounded-xl bg-amber-400/15 px-4 py-3 text-sm text-amber-100">
                 Switch se contact nahi hai{device.last_seen ? `. Aakhri baar ${formatDay(device.last_seen)}, ${formatTime(device.last_seen)} par dikha tha` : ""}.
-                Bijli ya Wi-Fi gaya hoga. Wapas aate hi khud jud jayega.
+                {device.error?.includes("internet")
+                  ? " Switch ka Wi-Fi ya internet band hai. Smart Life mein dekho ki switch Wi-Fi par hai (sirf Bluetooth par nahi)."
+                  : " Bijli ya Wi-Fi gaya hoga. Wapas aate hi khud jud jayega. Switch doosre ghar mein hai to Edit page par Tuya cloud login save karo."}
               </p>
             )}
             {!device.mount && (

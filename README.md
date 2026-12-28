@@ -32,6 +32,20 @@ Access Secret save nahi hota. Local Key `data/device-keys.json` mein rehti hai (
 Router mein switch ka IP **reserve** kar do. IP badal jaye ya switch re-pair ho, to Add device dobara chalao aur
 "Connection update karo" dabao; naam aur history bani rahegi.
 
+## Switch doosre ghar mein ho (Tuya cloud)
+
+Server switch se pehle ghar ke Wi-Fi par baat karta hai. Switch kisi doosre ghar ke Wi-Fi par ho, to wo
+Tuya cloud (internet) se baat karta hai. Iske liye:
+
+1. Smart Life app mein switch ko us ghar ke **2.4 GHz Wi-Fi** se jodo. Sirf Bluetooth se juda switch
+   (phone ka Bluetooth band karte hi gayab ho jaye) kisi server se nahi chalega.
+2. iot.tuya.com par apne Cloud project (data centre: India) ka **Access ID** aur **Access Secret** lo.
+3. Dashboard → device ka **Edit** page → "Doosre ghar se control" mein dono daal kar save karo.
+   (Ya `.env` / Portainer mein `TUYA_ACCESS_ID` aur `TUYA_ACCESS_SECRET`.)
+
+Home page par device ke saath "Internet se" likha aayega. Tuya ka free trial lagbhag 26,000 calls/mahina
+deta hai; Edit page par is mahine ki ginti dikhti hai. Trial khatam ho to iot.tuya.com par badhwa lo.
+
 ## Local ya live
 
 `.env` mein `APP_ENV` batata hai ki ye kaun sa server hai:

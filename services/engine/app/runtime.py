@@ -10,12 +10,15 @@ from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any
 
+from app.cloud import CloudStore
 from app.config import Settings
 from app.db.session import open_db, seed
+from app.drivers.auto import AutoDriver
 from app.drivers.base import Driver
 from app.drivers.discovery import SimDiscovery, TuyaDiscovery
 from app.drivers.sim import SimDriver
 from app.drivers.tuya import TuyaDriver
+from app.drivers.tuya_cloud import TuyaCloudDriver
 from app.keys import KeyStore
 from app.scheduler.runner import Scheduler
 from app.service import ControlService
@@ -72,9 +75,14 @@ class Runtime:
         if simulated:
             driver = SimDriver(utc_now, data / "sim-devices.json", 30)
             state.discovery = SimDiscovery()
+            state.cloud = state.cloud_driver = None
         else:
-            driver = TuyaDriver(keys)
+            # Home Wi-Fi first; the Tuya cloud when a switch is elsewhere (and a login is saved).
+            state.cloud = CloudStore(data / "tuya-cloud.json")
+            state.cloud_driver = TuyaCloudDriver(state.cloud)
+            driver = AutoDriver(TuyaDriver(keys), state.cloud_driver)
             state.discovery = TuyaDiscovery(settings.lan_subnet)
+        state.driver = driver
         state.keys, state.found = keys, {}
         state.service = ControlService(db, driver, utc_now)
         state.scheduler = Scheduler(state.service)

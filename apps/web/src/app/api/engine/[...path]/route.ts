@@ -9,6 +9,7 @@ const ALLOWED = [
   /^PATCH devices\/\d+$/,
   /^POST devices$/,
   /^POST discover$/,
+  /^POST cloud$/,
   /^POST rules$/,
   /^POST rules\/\d+\/(enable|disable)$/,
   /^POST mode$/,

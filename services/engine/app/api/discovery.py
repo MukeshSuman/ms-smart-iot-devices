@@ -8,6 +8,7 @@ from sqlmodel import Session, select
 
 from app.api.deps import Service, require_token
 from app.api.devices import Mount
+from app.cloud import CloudLogin
 from app.config import get_settings
 from app.db.models import Device
 from app.drivers.discovery import Found
@@ -43,6 +44,12 @@ async def discover(body: DiscoverIn, request: Request, service: Service) -> list
     )
     # Keys stay here on the server; the browser only gets the ids.
     request.app.state.found = {f.tuya_id: f for f in found}
+    # The same login lets the engine reach these switches through the cloud when they are away.
+    store = request.app.state.cloud
+    if store is not None and store.get() is None:
+        secret = body.access_secret.get_secret_value().strip()
+        store.save(CloudLogin(body.access_id.strip(), secret))
+        request.app.state.cloud_driver.reset()
     known = {d.tuya_device_id for d in devices}
     # Channel 1 is the heavy-load output on these devices. Suggesting "heater" for it means the
     # safe choice is already selected while the owner has not said what is connected.

@@ -1,7 +1,7 @@
 import "server-only";
 import { hasSession } from "./session";
 import { WEB_BUILT_AT, WEB_VERSION } from "./version";
-import type { DeviceState, EngineEvent, History, HomeData, Mode } from "./types";
+import type { DeviceState, EngineEvent, History, HomeData, Mode, CloudStatus } from "./types";
 
 const TIMEOUT_MS = 90_000; // searching the network for a new device is the slowest call
 
@@ -53,4 +53,5 @@ export async function loadHome(): Promise<HomeData | null> {
 
 export const loadDevice = (id: number) => load<DeviceState>(`devices/${id}/state`);
 export const loadHistory = (id: number) => load<History>(`channels/${id}/history?days=7`);
+export const loadCloud = () => load<CloudStatus>("cloud");
 export const loadEvents = () => load<EngineEvent[]>("events?limit=100");

@@ -65,9 +65,18 @@ export type DeviceState = {
   name: string;
   mount: Mount | null;
   online: boolean;
+  /** How the engine reaches it: home Wi-Fi, the Tuya cloud over the internet, or the simulator. */
+  connection: "local" | "cloud" | "sim";
   error: string | null;
   last_seen: string | null;
   channels: Channel[];
+};
+
+export type CloudStatus = {
+  configured: boolean;
+  available: boolean;
+  calls_this_month: number;
+  monthly_free_calls: number;
 };
 
 export type Mode = { environment: "local" | "live"; simulator: boolean; can_switch: boolean };
