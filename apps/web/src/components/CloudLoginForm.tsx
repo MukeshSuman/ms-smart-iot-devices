@@ -14,9 +14,11 @@ import { INPUT, PANEL, PRIMARY } from "./ui";
 export function CloudLoginForm({
   status,
   connection,
+  online,
 }: {
   status: CloudStatus;
   connection: DeviceState["connection"];
+  online: boolean;
 }) {
   const [current, setCurrent] = useState(status);
   const [editing, setEditing] = useState(!status.configured);
@@ -53,7 +55,11 @@ export function CloudLoginForm({
         Doosre ghar se control (Tuya cloud)
       </h2>
       <p className="flex items-center gap-2 text-sm text-slate-300">
-        {connection === "cloud" ? (
+        {!online ? (
+          <>
+            <span className="size-2 rounded-full bg-red-400" aria-hidden /> Abhi switch se contact nahi hai
+          </>
+        ) : connection === "cloud" ? (
           <>
             <Cloud className="size-4 text-sky-300" aria-hidden /> Abhi internet (Tuya cloud) se juda hai
           </>

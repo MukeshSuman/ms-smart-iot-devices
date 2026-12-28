@@ -21,6 +21,9 @@ from app.safety import policy
 
 log = logging.getLogger(__name__)
 CACHE_S = 3
+# A switch that just failed to answer is not asked again for this long by a page load. Reading an
+# unreachable switch takes 10-30 s; pages must not wait for that. The watchdog keeps trying anyway.
+OFFLINE_RETRY_S = 30
 # No contact for longer than this means we cannot know what the switch did meanwhile.
 GAP = timedelta(seconds=150)
 VERIFY_ATTEMPTS = 3
@@ -53,6 +56,7 @@ class Status:
     online: bool | None = None
     error: str | None = None
     read_at: datetime | None = None
+    failed_at: datetime | None = None
     reading: Reading | None = field(default=None, repr=False)
 
 
@@ -94,6 +98,16 @@ class ControlService:
             device = db.get(Device, device_id)
         if device is None:
             raise NotFoundError("Device not found")
+        status = self._status[device_id]
+        if status.online is False:
+            # Offline: answer at once with what we know. Wait neither for another read already in
+            # progress (the watchdog) nor for a new one right after a failure.
+            lock = self._locks[device_id]
+            failed_recently = status.failed_at and (
+                self.now() - status.failed_at < timedelta(seconds=OFFLINE_RETRY_S)
+            )
+            if lock.locked() or failed_recently:
+                return status
         async with self._locks[device_id]:
             status = self._status[device_id]
             fresh = status.read_at and self.now() - status.read_at < timedelta(seconds=CACHE_S)
@@ -228,7 +242,7 @@ class ControlService:
         except DriverError as exc:
             if status.online is not False:
                 self._log(None, "offline", "watchdog", False, device=device.name, error=str(exc))
-            status.online, status.error = False, str(exc)
+            status.online, status.error, status.failed_at = False, str(exc), self.now()
             raise
         if status.online is False:
             self._log(None, "online", "watchdog", True, device=device.name)

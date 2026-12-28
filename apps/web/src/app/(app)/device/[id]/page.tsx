@@ -9,8 +9,14 @@ export default async function DevicePage({ params }: { params: Promise<{ id: str
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Naam aur saamaan</h1>
+      {/* First when the switch is offline: that is when it is needed. */}
+      {cloud?.available && !device.online && (
+        <CloudLoginForm status={cloud} connection={device.connection} online={device.online} />
+      )}
       <EditDevice device={device} />
-      {cloud?.available && <CloudLoginForm status={cloud} connection={device.connection} />}
+      {cloud?.available && device.online && (
+        <CloudLoginForm status={cloud} connection={device.connection} online={device.online} />
+      )}
     </div>
   );
 }

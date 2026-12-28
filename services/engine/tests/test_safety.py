@@ -273,3 +273,39 @@ async def test_device_timer_fills_the_gap(service, db, clock):
     await service.refresh(1)
     assert changes(db, HEATER)[-1] == (False, "timer")
     assert ("?", "offline") not in changes(db, HEATER)
+
+
+async def test_offline_switch_does_not_keep_pages_waiting(db, clock):
+    """Reading an unreachable switch takes 10-30 s; a page load must not wait for it every time."""
+    import asyncio
+
+    class Unreachable(SimDriver):
+        reads = 0
+        gate: asyncio.Event | None = None
+
+        async def read(self, device):
+            Unreachable.reads += 1
+            if self.gate:
+                await self.gate.wait()
+            raise DriverError("Device Unreachable")
+
+    sim = Unreachable(clock)
+    service = ControlService(db, sim, clock)
+    assert (await service.refresh(1)).online is False
+    assert Unreachable.reads == 1
+
+    # Right after a failure: answered from memory, no new read.
+    assert (await service.refresh(1)).online is False
+    assert Unreachable.reads == 1
+
+    # Later a page tries again...
+    clock.forward(1)
+    sim.gate = asyncio.Event()
+    watchdog = asyncio.create_task(service.refresh(1))
+    await asyncio.sleep(0)
+    assert Unreachable.reads == 2
+    # ...and while that read is still running, another page does not wait behind it.
+    status = await asyncio.wait_for(service.refresh(1), timeout=1)
+    assert status.online is False and Unreachable.reads == 2
+    sim.gate.set()
+    await watchdog

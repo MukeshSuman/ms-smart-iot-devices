@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-28: Version 0.9.1, pages no longer wait for an offline switch
+- **Problem:** with the switch unreachable, every page load read it again and also waited behind the
+  watchdog's read. Each read of an unreachable switch takes 10-30 s, so the device (Edit) page seemed dead.
+- **Fix:** while a device is offline, a page load answers at once from memory when the last read failed
+  less than 30 s ago or another read is already running. The watchdog keeps trying every 30 s.
+- **Device page:** the Tuya cloud form comes first while the switch is offline (that is when it is needed)
+  and says "no contact" instead of "on the home Wi-Fi".
+- Backup: `backups/2026-12-28-before-cloud/service-before-offline-fix.py`.
+
 ## 2026-12-28: Version 0.9.0, control a switch that is in another house (Tuya cloud route)
 - **Why:** the extension board moved to a house with its own Wi-Fi. The engine only spoke the Tuya local
   protocol, which works on the same LAN, so the dashboard showed every socket Offline.
